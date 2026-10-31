@@ -1,0 +1,297 @@
+import bcrypt from "bcryptjs";
+import { UserRole } from "@prisma/client";
+import { AppError } from "../../utils/app-error";
+import * as userRepository from "./user.repository";
+import { CreateTeacherInput, CreateStudentInput, CreateParentInput, UpdateUserInput, UpdateTeacherProfileInput, UpdateStudentProfileInput, UpdateParentProfileInput, UpdateParentStudentInput, CreateParentStudentInput } from "./user.validation";
+import crypto from "crypto"
+import { sendEmail } from "../../utils/email.service";
+
+export const createPrincipal = async (data: CreateTeacherInput) => {
+    if(data.email) {
+        const existingEmail = await userRepository.findByEmail(data.email);
+    
+        if (existingEmail) {
+            throw new AppError(409, "Email sudah terdaftar");
+        }
+    }
+
+    const existingUsername = await userRepository.findByUsername(data.username);
+
+    if(existingUsername) {
+        throw new AppError(409, "NIP sudah terdaftar");
+    }
+
+    const passwordHash = await bcrypt.hash(data.password, 12);
+
+    return userRepository.createPrincipal(data, passwordHash);
+};
+
+export const createTeacher = async (data: CreateTeacherInput) => {
+    if(data.email) {
+        const existingEmail = await userRepository.findByEmail(data.email);
+    
+        if (existingEmail) {
+            throw new AppError(409, "Email sudah terdaftar");
+        }
+    }
+
+    const existingUsername = await userRepository.findByUsername(data.username);
+
+    if(existingUsername) {
+        throw new AppError(409, "NIP sudah terdaftar");
+    }
+
+    const passwordHash = await bcrypt.hash(data.password, 12);
+
+    return userRepository.createTeacher(data, passwordHash);
+};
+
+export const createStudent = async (data: CreateStudentInput) => {
+    if(data.email) {
+        const existingEmail = await userRepository.findByEmail(data.email);
+    
+        if (existingEmail) {
+            throw new AppError(409, "Email sudah terdaftar");
+        }
+    }
+
+    const existingUsername = await userRepository.findByUsername(data.username);
+
+    if(existingUsername) {
+        throw new AppError(409, "NISN sudah terdaftar");
+    }
+
+    const passwordHash = await bcrypt.hash(data.password, 12);
+
+    return userRepository.createStudent(data, passwordHash);
+};
+
+export const createParent = async (data: CreateParentInput) => {
+    const existingUsername = await userRepository.findByUsername(data.username);
+
+    if(existingUsername) {
+        throw new AppError(409, "Nomor telepon sudah terdaftar");
+    }
+
+    const passwordHash = await bcrypt.hash(data.password, 12);
+
+    return userRepository.createParent(data, passwordHash);
+};
+
+export const findAll = async (filters: { role?: UserRole; search?: string }) => {
+    return userRepository.findAll(filters);
+};
+
+export const findById = async (id: string) => {
+    const user = await userRepository.findById(id);
+
+    if (!user) {
+        throw new AppError(404, "Pengguna tidak ditemukan");
+    }
+
+    return user;
+};
+
+export const update = async (id: string, data: UpdateUserInput) => {
+    const user = await userRepository.findById(id);
+
+    if (!user) {
+        throw new AppError(404, "Pengguna tidak ditemukan");
+    }
+
+    if (data.email && data.email !== user.email) {
+        const existingEmail = await userRepository.findByEmail(data.email);
+
+        if (existingEmail) {
+            throw new AppError(409, "Email sudah digunakan");
+        }
+    }
+
+    return userRepository.update(id, data);
+};
+
+export const updateStatus = async (actor: string, id: string, isActive: boolean) => {
+    const user = await userRepository.findById(id);
+
+    if (!user) {
+        throw new AppError(404, "Pengguna tidak ditemukan");
+    }
+
+    if (user.isActive === isActive) {
+        throw new AppError(400, isActive ? "Akun sudah aktif" : "Akun sudah nonaktif");
+    }
+
+    return userRepository.updateStatus(id, isActive);
+};
+
+export const resetUserPassword = async (actor: string, id: string) => {
+    const user = await userRepository.findById(id);
+
+    if (!user) {
+        throw new AppError(404, "Pengguna tidak ditemukan");
+    }
+
+    if (!user.email) {
+        throw new AppError(400, "Pengguna belum menambahkan email")
+    }
+
+    const rawPlainPassword = crypto.randomBytes(4).toString('hex');
+
+    const passwordHash = await bcrypt.hash(rawPlainPassword, 12);
+
+    await userRepository.resetPassword(id, passwordHash);
+
+    const subject = 'Reset Password Akun Sekolah';
+    const htmlContent = `
+      <div style="font-family: Arial, sans-serif; padding: 20px; color: #333;">
+        <h2>Halo, ${user.name}</h2>
+        <p>Admin telah melakukan reset password untuk akun Anda.</p>
+        <p>Berikut adalah password baru Anda:</p>
+        <div style="background: #f4f4f4; padding: 10px 15px; font-size: 18px; font-weight: bold; display: inline-block; letter-spacing: 2px;">
+          ${rawPlainPassword}
+        </div>
+        <p style="margin-top: 20px;">Silakan login menggunakan password di atas dan segera ubah password Anda demi keamanan.</p>
+        <hr style="border: none; border-top: 1px solid #eee; margin: 20px 0;" />
+        <p style="font-size: 12px; color: #777;">Pesan ini dikirim otomatis oleh Sistem Akademik Sekolah. Mohon tidak membalas email ini.</p>
+      </div>
+    `;
+
+    await sendEmail(user.email, subject, htmlContent)
+
+    return {
+        id: id,
+        tempPassword: rawPlainPassword
+    }
+};
+
+export const updateTeacherProfile = async (userId: string, data: UpdateTeacherProfileInput) => {
+    const user = await userRepository.findById(userId);
+
+    if (!user) {
+        throw new AppError(404, "Pengguna tidak ditemukan");
+    }
+
+    if ((user.role !== UserRole.TEACHER && user.role !== UserRole.PRINCIPAL) || !user.teacher) {
+        throw new AppError(400, "Pengguna bukan guru atau kepala sekolah");
+    }
+
+    return userRepository.updateTeacherProfile(userId, data);
+};
+
+export const updateStudentProfile = async (userId: string, data: UpdateStudentProfileInput) => {
+    const user = await userRepository.findById(userId);
+
+    if (!user) {
+        throw new AppError(404, "Pengguna tidak ditemukan");
+    }
+
+    if (user.role !== UserRole.STUDENT || !user.student) {
+        throw new AppError(400, "Pengguna bukan siswa");
+    }
+
+    return userRepository.updateStudentProfile(userId, data);
+};
+
+export const updateParentProfile = async (userId: string, data: UpdateParentProfileInput) => {
+    const user = await userRepository.findById(userId);
+
+    if (!user) {
+        throw new AppError(404, "Pengguna tidak ditemukan");
+    }
+
+    if (user.role !== UserRole.PARENT || !user.parent) {
+        throw new AppError(400, "Pengguna bukan orang tua");
+    }
+
+    return userRepository.updateParentProfile(userId, data);
+};
+
+export const createParentStudent = async (parentId: string, studentId: string, data: CreateParentStudentInput) => {
+    const parentUser = await userRepository.findById(parentId);
+
+    if (!parentUser || parentUser.role !== UserRole.PARENT || !parentUser.parent) {
+        throw new AppError(404, "Data orang tua tidak ditemukan");
+    }
+
+    const studentUser = await userRepository.findById(studentId);
+
+    if (!studentUser || studentUser.role !== UserRole.STUDENT || !studentUser.student) {
+        throw new AppError(404, "Data siswa tidak ditemukan");
+    }
+
+    if (!parentUser.isActive || !studentUser.isActive) {
+        throw new AppError(400, "Akun orang tua dan siswa harus aktif");
+    }
+
+    const existing = await userRepository.findParentStudent(parentUser.parent.id, studentUser.student.id);
+
+    if (existing) {
+        throw new AppError(409, "Hubungan orang tua dan siswa sudah terdaftar");
+    }
+
+    return userRepository.createParentStudent(parentUser.parent.id, studentUser.student.id, data);
+};
+
+export const findChildrenByParentId = async (parentId: string) => {
+    const parentUser = await userRepository.findById(parentId);
+
+    if (!parentUser || parentUser.role !== UserRole.PARENT || !parentUser.parent) {
+        throw new AppError(404, "Data orang tua tidak ditemukan");
+    }
+
+    return userRepository.findChildrenByParentId(parentUser.parent.id);
+};
+
+export const findGuardiansByStudentId = async (studentId: string) => {
+    const studentUser = await userRepository.findById(studentId);
+
+    if (!studentUser || studentUser.role !== UserRole.STUDENT || !studentUser.student) {
+        throw new AppError(404, "Data siswa tidak ditemukan");
+    }
+
+    return userRepository.findGuardiansByStudentId(studentUser.student.id);
+};
+
+export const updateParentStudent = async (parentId: string, studentId: string, data: UpdateParentStudentInput) => {
+    const parentUser = await userRepository.findById(parentId);
+
+    if (!parentUser || parentUser.role !== UserRole.PARENT || !parentUser.parent) {
+        throw new AppError(404, "Data orang tua tidak ditemukan");
+    }
+
+    const studentUser = await userRepository.findById(studentId);
+
+    if (!studentUser || studentUser.role !== UserRole.STUDENT || !studentUser.student) {
+        throw new AppError(404, "Data siswa tidak ditemukan");
+    }
+
+    const existing = await userRepository.findParentStudent(parentUser.parent.id, studentUser.student.id);
+
+    if (!existing) {
+        throw new AppError(404, "Hubungan orang tua dan siswa tidak ditemukan");
+    }
+
+    return userRepository.updateParentStudent(parentUser.parent.id, studentUser.student.id, data);
+};
+
+export const deleteParentStudent = async (parentId: string, studentId: string) => {
+    const parentUser = await userRepository.findById(parentId);
+
+    if (!parentUser || parentUser.role !== UserRole.PARENT || !parentUser.parent) {
+        throw new AppError(404, "Data orang tua tidak ditemukan");
+    }
+
+    const studentUser = await userRepository.findById(studentId);
+
+    if (!studentUser || studentUser.role !== UserRole.STUDENT || !studentUser.student) {
+        throw new AppError(404, "Data siswa tidak ditemukan");
+    }
+
+    const existing = await userRepository.findParentStudent(parentUser.parent.id, studentUser.student.id);
+
+    if (!existing) {
+        throw new AppError(404, "Hubungan orang tua dan siswa tidak ditemukan");
+    }
+
+    return userRepository.deleteParentStudent(parentUser.parent.id, studentUser.student.id);
+};

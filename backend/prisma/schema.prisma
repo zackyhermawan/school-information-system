@@ -1,0 +1,259 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  TEACHER
+  PRINCIPAL
+  STUDENT
+  PARENT
+}
+
+enum GuardianRelationship {
+  FATHER
+  MOTHER
+  GRANDFATHER
+  GRANDMOTHER
+  OTHER
+}
+
+enum SemesterType {
+  ODD
+  EVEN
+}
+
+enum RoomType {
+  CLASSROOM
+  LABORATORY
+  WORKSHOP
+  LIBRARY
+  OTHER
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  name         String
+  username     String   @unique
+  email        String?  @unique
+  passwordHash String
+  role         UserRole
+  isActive     Boolean  @default(true)
+  mustChangePassword Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  refreshTokens RefreshToken[]
+
+  student Student?
+  teacher Teacher?
+  parent  Parent?
+
+  @@map("users")
+}
+
+model Student {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @unique @db.Uuid
+  birthDate DateTime?
+  address   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  guardians ParentStudent[]
+  enrollments StudentEnrollment[]
+
+  @@map("students")
+}
+
+model Teacher {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @unique @db.Uuid
+  academicDegree String?
+  phone          String?
+  address        String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  homeroomClasses     ClassGroup[]  @relation("HomeroomTeacher")
+  teachingAssignments TeachingAssignment[]
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("teachers")
+}
+
+model Parent {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @unique @db.Uuid
+  phone     String?
+  address   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user     User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  students ParentStudent[]
+
+  @@map("parents")
+}
+
+model ParentStudent {
+  id           String                @id @default(uuid()) @db.Uuid
+  parentId     String                @db.Uuid
+  studentId    String                @db.Uuid
+  relationship GuardianRelationship
+  isPrimary    Boolean               @default(false)
+  createdAt    DateTime              @default(now())
+
+  parent  Parent  @relation(fields: [parentId], references: [id], onDelete: Cascade)
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([parentId, studentId])
+  @@index([studentId])
+  @@map("parent_students")
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+model AcademicYear {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String   @unique
+  startDate DateTime @db.Date
+  endDate   DateTime @db.Date
+  isActive  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  semesters  Semester[]
+  classGroups ClassGroup[]
+
+  @@map("academic_years")
+}
+
+model Semester {
+  id             String       @id @default(uuid()) @db.Uuid
+  academicYearId String       @db.Uuid
+  type           SemesterType
+  name           String
+  startDate      DateTime     @db.Date
+  endDate        DateTime     @db.Date
+  isActive       Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  academicYear       AcademicYear         @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  teachingAssignments TeachingAssignment[]
+
+  @@unique([academicYearId, type])
+  @@index([academicYearId])
+  @@map("semesters")
+}
+
+model ClassGroup {
+  id                 String   @id @default(uuid()) @db.Uuid
+  academicYearId     String   @db.Uuid
+  homeroomTeacherId  String?  @db.Uuid
+  name               String
+  gradeLevel         Int
+  capacity           Int?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  academicYear        AcademicYear          @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  homeroomTeacher     Teacher?              @relation("HomeroomTeacher", fields: [homeroomTeacherId], references: [id], onDelete: SetNull)
+  enrollments         StudentEnrollment[]
+  teachingAssignments TeachingAssignment[]
+
+  @@unique([academicYearId, name])
+  @@index([academicYearId])
+  @@index([homeroomTeacherId])
+  @@map("class_groups")
+}
+
+model StudentEnrollment {
+  id           String   @id @default(uuid()) @db.Uuid
+  studentId    String   @db.Uuid
+  classGroupId String   @db.Uuid
+  enrolledAt   DateTime @default(now())
+  createdAt    DateTime @default(now())
+
+  student    Student    @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  classGroup ClassGroup @relation(fields: [classGroupId], references: [id], onDelete: Restrict)
+
+  @@unique([studentId, classGroupId])
+  @@index([classGroupId])
+  @@index([studentId])
+  @@map("student_enrollments")
+}
+
+model Room {
+  id        String   @id @default(uuid()) @db.Uuid
+  code      String   @unique
+  name      String
+  type      RoomType @default(CLASSROOM)
+  capacity  Int?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("rooms")
+}
+
+model Subject {
+  id          String   @id @default(uuid()) @db.Uuid
+  code        String   @unique
+  name        String
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  teachingAssignments TeachingAssignment[]
+
+  @@map("subjects")
+}
+
+model TeachingAssignment {
+  id           String   @id @default(uuid()) @db.Uuid
+  teacherId    String   @db.Uuid
+  subjectId    String   @db.Uuid
+  classGroupId String   @db.Uuid
+  semesterId   String   @db.Uuid
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  teacher    Teacher    @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+  subject    Subject    @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  classGroup ClassGroup @relation(fields: [classGroupId], references: [id], onDelete: Restrict)
+  semester   Semester   @relation(fields: [semesterId], references: [id], onDelete: Restrict)
+
+  @@unique([classGroupId, semesterId, subjectId])
+  @@index([teacherId])
+  @@index([subjectId])
+  @@index([semesterId])
+  @@map("teaching_assignments")
+}

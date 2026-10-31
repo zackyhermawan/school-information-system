@@ -1,0 +1,278 @@
+import { RequestHandler } from "express";
+import { UserRole } from "@prisma/client";
+import * as userService from "./user.service";
+import { createTeacherSchema, createStudentSchema, createParentSchema, updateUserSchema, updateUserStatusSchema, userQuerySchema, idParamSchema, updateTeacherProfileSchema, updateStudentProfileSchema, updateParentProfileSchema, createParentStudentSchema, parentIdSchema, studentIdSchema, updateParentStudentSchema } from "./user.validation";
+
+export const createPrincipal: RequestHandler = async (req, res, next) => {
+    try {
+        const validation = createTeacherSchema.parse(req.body);
+        const result = await userService.createPrincipal(validation);
+
+        return res.status(201).json({
+            success: true,
+            message: "Akun kepala sekolah berhasil dibuat",
+            data: result,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export const createTeacher: RequestHandler = async (req, res, next) => {
+    try {
+        const validation = createTeacherSchema.parse(req.body);
+        const result = await userService.createTeacher(validation);
+
+        return res.status(201).json({
+            success: true,
+            message: "Akun guru berhasil dibuat",
+            data: result,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export const createStudent: RequestHandler = async (req, res, next) => {
+    try {
+        const validation = createStudentSchema.parse(req.body);
+        const result = await userService.createStudent(validation);
+
+        return res.status(201).json({
+            success: true,
+            message: "Akun siswa berhasil dibuat",
+            data: result,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export const createParent: RequestHandler = async (req, res, next) => {
+    try {
+        const validation = createParentSchema.parse(req.body);
+        const result = await userService.createParent(validation);
+
+        return res.status(201).json({
+            success: true,
+            message: "Akun orang tua berhasil dibuat",
+            data: result,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export const findAll: RequestHandler = async (req, res, next) => {
+    try {
+        const validation = userQuerySchema.parse(req.query);
+
+        const result = await userService.findAll({
+            role: validation.role as UserRole | undefined,
+            search: validation.search,
+        });
+
+        return res.status(200).json({
+            success: true,
+            message: "Data pengguna berhasil diambil",
+            data: result,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export const findById: RequestHandler = async (req, res, next) => {
+    try {
+        const params = idParamSchema.parse(req.params);
+        const result = await userService.findById(params.id);
+
+        return res.status(200).json({
+            success: true,
+            message: "Detail pengguna berhasil diambil",
+            data: result,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export const update: RequestHandler = async (req, res, next) => {
+    try {
+        const params = idParamSchema.parse(req.params);
+        const validation = updateUserSchema.parse(req.body);
+
+        const result = await userService.update(params.id, validation);
+
+        return res.status(200).json({
+            success: true,
+            message: "Data pengguna berhasil diperbarui",
+            data: result,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export const updateStatus: RequestHandler = async (req, res, next) => {
+    try {
+        const params = idParamSchema.parse(req.params);
+        const validation = updateUserStatusSchema.parse(req.body);
+
+        const result = await userService.updateStatus(req.user!.userId, params.id, validation.isActive);
+
+        return res.status(200).json({
+            success: true,
+            message: validation.isActive ? "Akun berhasil diaktifkan" : "Akun berhasil dinonaktifkan",
+            data: result,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export const resetUserPassword: RequestHandler = async (req, res, next) => {
+    try {
+        const params = idParamSchema.parse(req.params)
+        const result = await userService.resetUserPassword(req.user!.userId, params.id);
+
+        return res.status(200).json({
+            success: true,
+            message: "Password pengguna berhasil direset dan telah dikirim via email",
+            data: result,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export const updateTeacherProfile: RequestHandler = async (req, res, next) => {
+    try {
+        const params = idParamSchema.parse(req.params);
+        const validation = updateTeacherProfileSchema.parse(req.body);
+
+        const result = await userService.updateTeacherProfile(params.id, validation);
+
+        return res.status(200).json({
+            success: true,
+            message: "Profil guru berhasil diperbarui",
+            data: result,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export const updateStudentProfile: RequestHandler = async (req, res, next) => {
+    try {
+        const params = idParamSchema.parse(req.params);
+        const validation = updateStudentProfileSchema.parse(req.body);
+
+        const result = await userService.updateStudentProfile(params.id, validation);
+
+        return res.status(200).json({
+            success: true,
+            message: "Profil siswa berhasil diperbarui",
+            data: result,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export const updateParentProfile: RequestHandler = async (req, res, next) => {
+    try {
+        const params = idParamSchema.parse(req.params);
+        const validation = updateParentProfileSchema.parse(req.body);
+
+        const result = await userService.updateParentProfile(params.id, validation);
+
+        return res.status(200).json({
+            success: true,
+            message: "Profil orang tua berhasil diperbarui",
+            data: result,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export const createParentStudent: RequestHandler = async (req, res, next) => {
+    try {
+        const params = parentIdSchema.parse(req.params)
+        const studentId = studentIdSchema.parse(req.body);
+        const validation = createParentStudentSchema.parse(req.body);
+
+        const result = await userService.createParentStudent(params.parentId, studentId.studentId, validation);
+
+        return res.status(201).json({
+            success: true,
+            message: "Hubungan orang tua dan siswa berhasil dibuat",
+            data: result,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export const findChildrenByParentId: RequestHandler = async (req, res, next) => {
+    try {
+        const params = parentIdSchema.parse(req.params)
+        const result = await userService.findChildrenByParentId(params.parentId);
+
+        return res.status(200).json({
+            success: true,
+            message: "Data anak berhasil diambil",
+            data: result,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export const findGuardiansByStudentId: RequestHandler = async (req, res, next) => {
+    try {
+        const params = studentIdSchema.parse(req.params)
+        const result = await userService.findGuardiansByStudentId(params.studentId);
+
+        return res.status(200).json({
+            success: true,
+            message: "Data orang tua/wali berhasil diambil",
+            data: result,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export const updateParentStudent: RequestHandler = async (req, res, next) => {
+    try {
+        const paramStudentId = studentIdSchema.parse(req.params)
+        const paramParentId = parentIdSchema.parse(req.params)
+        const validation = updateParentStudentSchema.parse(req.body);
+        const result = await userService.updateParentStudent(paramParentId.parentId, paramStudentId.studentId, validation);
+
+        return res.status(200).json({
+            success: true,
+            message: "Hubungan orang tua dan siswa berhasil diperbarui",
+            data: result,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export const deleteParentStudent: RequestHandler = async (req, res, next) => {
+    try {
+        const paramStudentId = studentIdSchema.parse(req.params)
+        const paramParentId = parentIdSchema.parse(req.params)
+        await userService.deleteParentStudent(paramParentId.parentId, paramStudentId.studentId);
+
+        return res.status(200).json({
+            success: true,
+            message: "Hubungan orang tua dan siswa berhasil dihapus",
+        });
+    } catch (error) {
+        next(error);
+    }
+};

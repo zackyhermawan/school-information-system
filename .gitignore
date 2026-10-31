@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+
+backend/dist/
+frontend/dist/
+mobile/dist/
+
+*.log
+.DS_Store
