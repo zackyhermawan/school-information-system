@@ -2,6 +2,8 @@ node_modules
 # Keep environment variables out of version control
 .env
 
-src/modules/enrollment
+src/middlewares/
+src/modules/user/
+src/utils/
 
-/src/generated/prisma
+

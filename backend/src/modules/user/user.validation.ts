@@ -79,6 +79,31 @@ export const updateParentStudentSchema = z.object({
     isPrimary: z.boolean().optional(),
 })
 
+export const importStudentRowSchema = z.object({
+    nisn: z.coerce.string().trim().min(1, "NISN wajib diisi"),
+
+    studentName: z.string().trim().min(1, "Nama siswa wajib diisi"),
+
+    birthDate: z.preprocess(
+        value => value === null || value === "" ? undefined : value,
+        z.coerce.date({
+            error: "Tanggal lahir tidak valid",
+        }),
+    ),
+
+    studentAddress: z.string().trim().nullable().optional(),
+
+    parentName: z.string().trim().min(1, "Nama orang tua wajib diisi"),
+
+    parentPhone: z.coerce.string().trim().min(1, "Nomor telepon orang tua wajib diisi").optional(),
+
+    parentAddress: z.coerce.string().trim().nullable().optional(),
+
+    relationship: z.enum(GuardianRelationship),
+
+    isPrimary: z.boolean().default(false),
+});
+
 // User
 export type CreateTeacherInput = z.infer<typeof createTeacherSchema>;
 export type CreateStudentInput = z.infer<typeof createStudentSchema>;
@@ -93,3 +118,6 @@ export type UpdateParentProfileInput = z.infer<typeof updateParentProfileSchema>
 // Parent - Student relationship
 export type CreateParentStudentInput = z.infer<typeof createParentStudentSchema>;
 export type UpdateParentStudentInput = z.infer<typeof updateParentStudentSchema>;
+
+export const importStudentsSchema = z.array(importStudentRowSchema).min(1, "Data siswa tidak boleh kosong");
+export type ImportStudentRow = z.infer<typeof importStudentRowSchema>;

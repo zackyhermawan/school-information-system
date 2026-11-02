@@ -1,6 +1,8 @@
 import { prisma } from "../../lib/prisma";
-import { UserRole } from "@prisma/client";
-import { CreateTeacherInput, CreateStudentInput, CreateParentInput, UpdateUserInput, UpdateTeacherProfileInput, UpdateStudentProfileInput, UpdateParentProfileInput, CreateParentStudentInput, UpdateParentStudentInput } from "./user.validation";
+import { Prisma, UserRole } from "@prisma/client";
+import { CreateTeacherInput, CreateStudentInput, CreateParentInput, UpdateUserInput, UpdateTeacherProfileInput, UpdateStudentProfileInput, UpdateParentProfileInput, CreateParentStudentInput, UpdateParentStudentInput, ImportStudentRow } from "./user.validation";
+
+type Transaction = Prisma.TransactionClient;
 
 export const findByEmail = (email?: string) => {
     return prisma.user.findUnique({
@@ -123,6 +125,141 @@ export const createParent = (data: CreateParentInput, passwordHash: string) => {
             isActive: true,
             createdAt: true,
             parent: true,
+        },
+    });
+};
+
+export const findStudentByNisn = (tx: Transaction, nisn: string) => {
+    return tx.user.findUnique({
+        where: { username: nisn },
+        include: { student: true },
+    });
+};
+
+export const findParentsByName = (tx: Transaction, name: string) => {
+    return tx.parent.findMany({
+        where: {
+            user: {
+                name: {
+                    equals: name,
+                    mode: 'insensitive',
+                },
+                role: UserRole.PARENT,
+            },
+        },
+        include: { user: true },
+    });
+};
+
+export const findUsernameInTransaction = (tx: Transaction, username: string) => {
+    return tx.user.findUnique({
+        where: { username },
+    });
+};
+
+export const upsertStudentFromImport = async (
+    tx: Transaction, 
+    data: ImportStudentRow, 
+    studentPasswordHash: string
+) => {
+    // Upsert User Siswa berdasarkan username (NISN)
+    const user = await tx.user.upsert({
+        where: { username: data.nisn },
+        update: {
+            name: data.studentName,
+            updatedAt: new Date(),
+        },
+        create: {
+            name: data.studentName,
+            username: data.nisn,
+            passwordHash: studentPasswordHash,
+            role: UserRole.STUDENT,
+            mustChangePassword: true,
+            student: {
+                create: {
+                    birthDate: data.birthDate,
+                    address: data.studentAddress ?? null,
+                },
+            },
+        },
+        include: {
+            student: true,
+        },
+    });
+
+    if (user.student) {
+        await tx.student.update({
+            where: { id: user.student.id },
+            data: {
+                birthDate: data.birthDate,
+                address: data.studentAddress ?? null,
+            },
+        });
+    }
+
+    return user;
+};
+
+export const upsertParentFromImport = async (
+    tx: Transaction, 
+    data: ImportStudentRow, 
+    parentPasswordHash: string, 
+    phone: string
+) => {
+    const existingUser = await tx.user.findFirst({
+        where: {
+            name: {
+                equals: data.parentName.trim(),
+                mode: 'insensitive',
+            },
+            role: UserRole.PARENT,
+        },
+        include: { parent: true },
+    });
+
+    if (existingUser && existingUser.parent) {
+        await tx.parent.update({
+            where: { id: existingUser.parent.id },
+            data: {
+                phone: data.parentPhone ?? null,
+                address: data.parentAddress ?? null,
+            },
+        });
+
+        return existingUser;
+    }
+
+    const parentUsername = `ortu_${data.nisn}`;
+
+    const user = await tx.user.create({
+        data: {
+            name: data.parentName.trim(),
+            username: parentUsername,
+            passwordHash: parentPasswordHash,
+            role: UserRole.PARENT,
+            mustChangePassword: true,
+            parent: {
+                create: {
+                    phone,
+                    address: data.parentAddress ?? null,
+                },
+            },
+        },
+        include: {
+            parent: true,
+        },
+    });
+
+    return user;
+};
+
+export const createParentStudentFromImport = (tx: Transaction, parentId: string, studentId: string, data: ImportStudentRow) => {
+    return tx.parentStudent.create({
+        data: {
+            parentId,
+            studentId,
+            relationship: data.relationship,
+            isPrimary: data.isPrimary,
         },
     });
 };

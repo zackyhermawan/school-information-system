@@ -9,7 +9,8 @@ const router = Router();
 router.use(authenticate, requirePasswordChanged, authorize(UserRole.ADMIN));
 
 router.get("/", semesterController.findAll);
-router.patch("/:id", semesterController.update);
+router.post("/:academicYearId", semesterController.create);
 router.patch("/:id/activate", semesterController.activate);
+router.patch("/:id", semesterController.update);
 
 export default router;

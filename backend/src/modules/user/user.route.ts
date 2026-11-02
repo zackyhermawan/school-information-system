@@ -2,6 +2,7 @@ import { Router } from "express";
 import { UserRole } from "@prisma/client";
 import * as userController from "./user.controller";
 import { authenticate, authorize } from "../../middlewares/auth.middleware";
+import uploadExcel from "../../middlewares/upload-excel.middleware";
 
 const router = Router();
 
@@ -17,6 +18,11 @@ router.get("/parents/:parentId/students", userController.findChildrenByParentId)
 router.get("/students/:studentId/guardians", userController.findGuardiansByStudentId);
 router.patch("/parents/:parentId/students/:studentId", userController.updateParentStudent);
 router.delete("/parents/:parentId/students/:studentId", userController.deleteParentStudent);
+router.post(
+    "/import-students",
+    uploadExcel.single("file"),
+    userController.importStudents,
+);
 
 router.get("/", userController.findAll);
 router.get("/:id", userController.findById);

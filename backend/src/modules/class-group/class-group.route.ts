@@ -9,6 +9,7 @@ const router = Router();
 router.use(authenticate, requirePasswordChanged, authorize(UserRole.ADMIN));
 
 router.get("/", classGroupController.findAll);
+router.post("/:academicYearId", classGroupController.create);
 router.get("/:id", classGroupController.findById);
 router.patch("/:id", classGroupController.update);
 

@@ -39,6 +39,7 @@ export const findAll = (academicYearId: string) => {
                     },
                 },
             },
+            academicYear: true,
             _count: {
                 select: {
                     enrollments: true,

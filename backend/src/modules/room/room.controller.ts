@@ -20,7 +20,7 @@ export const getRooms: RequestHandler = async (req, res, next) => {
 export const getRoomById: RequestHandler = async (req, res, next) => {
     try {
         const params = idParamsSchema.parse(req.params);
-        const result = await roomService.getById(params.id);
+        const result = await roomService.findById(params.id);
 
         res.status(200).json({
             success: true,

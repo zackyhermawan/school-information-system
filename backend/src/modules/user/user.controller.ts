@@ -1,7 +1,9 @@
 import { RequestHandler } from "express";
 import { UserRole } from "@prisma/client";
 import * as userService from "./user.service";
-import { createTeacherSchema, createStudentSchema, createParentSchema, updateUserSchema, updateUserStatusSchema, userQuerySchema, idParamSchema, updateTeacherProfileSchema, updateStudentProfileSchema, updateParentProfileSchema, createParentStudentSchema, parentIdSchema, studentIdSchema, updateParentStudentSchema } from "./user.validation";
+import { createTeacherSchema, createStudentSchema, createParentSchema, updateUserSchema, updateUserStatusSchema, userQuerySchema, idParamSchema, updateTeacherProfileSchema, updateStudentProfileSchema, updateParentProfileSchema, createParentStudentSchema, parentIdSchema, studentIdSchema, updateParentStudentSchema, importStudentsSchema } from "./user.validation";
+import { AppError } from "../../utils/app-error";
+import { parseStudentExcel } from "../../utils/student-import";
 
 export const createPrincipal: RequestHandler = async (req, res, next) => {
     try {
@@ -56,6 +58,28 @@ export const createParent: RequestHandler = async (req, res, next) => {
         return res.status(201).json({
             success: true,
             message: "Akun orang tua berhasil dibuat",
+            data: result,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export const importStudents: RequestHandler = async (req, res, next) => {
+    try {
+        if (!req.file) {
+            throw new AppError(400, "File Excel wajib diunggah");
+        }
+
+        const rawRows = await parseStudentExcel(req.file.buffer);
+
+        const validation = importStudentsSchema.parse(rawRows);
+
+        const result = await userService.importStudents(validation);
+
+        return res.status(201).json({
+            success: true,
+            message: "Data siswa berhasil diimport",
             data: result,
         });
     } catch (error) {

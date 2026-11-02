@@ -10,12 +10,14 @@ export const findAll = async (query: RoomQueryInput) => {
     const where = {
         ...(search && {
             OR: [
-                { code: { 
+                { 
+                    code: { 
                         contains: search, 
                         mode: "insensitive" as const
                     } 
                 },
-                { name: { 
+                { 
+                    name: { 
                         contains: search,
                         mode: "insensitive" as const
                     } 
@@ -42,7 +44,7 @@ export const findAll = async (query: RoomQueryInput) => {
     };
 };
 
-export const getById = async (id: string) => {
+export const findById = async (id: string) => {
     const room = await roomRepository.findById(id);
 
     if (!room) {
