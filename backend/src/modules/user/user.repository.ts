@@ -157,12 +157,7 @@ export const findUsernameInTransaction = (tx: Transaction, username: string) => 
     });
 };
 
-export const upsertStudentFromImport = async (
-    tx: Transaction, 
-    data: ImportStudentRow, 
-    studentPasswordHash: string
-) => {
-    // Upsert User Siswa berdasarkan username (NISN)
+export const upsertStudentFromImport = async (tx: Transaction,  data: ImportStudentRow,  studentPasswordHash: string) => {
     const user = await tx.user.upsert({
         where: { username: data.nisn },
         update: {
@@ -200,12 +195,7 @@ export const upsertStudentFromImport = async (
     return user;
 };
 
-export const upsertParentFromImport = async (
-    tx: Transaction, 
-    data: ImportStudentRow, 
-    parentPasswordHash: string, 
-    phone: string
-) => {
+export const upsertParentFromImport = async (tx: Transaction,  data: ImportStudentRow,  parentPasswordHash: string,  phone: string) => {
     const existingUser = await tx.user.findFirst({
         where: {
             name: {

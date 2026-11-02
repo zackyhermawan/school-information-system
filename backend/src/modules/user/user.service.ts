@@ -104,7 +104,6 @@ export const importStudents = async (rows: ImportStudentRow[]) => {
         throw new AppError(400, "Data siswa tidak boleh kosong");
     }
 
-    // Periksa duplikasi NISN di dalam file Excel
     const nisns = rows.map(row => row.nisn);
     const uniqueNisns = new Set(nisns);
 
@@ -112,18 +111,15 @@ export const importStudents = async (rows: ImportStudentRow[]) => {
         throw new AppError(400, "Terdapat NISN duplikat di dalam file Excel");
     }
 
-    // Persiapkan data dan hash password sebelum transaksi
     const preparedRows = await Promise.all(
         rows.map(async (row) => {
-            
             const phone = normalizePhone(row.parentPhone);
             const password = formatBirthDatePassword(row.birthDate);
 
-            const [studentPasswordHash, parentPasswordHash] =
-                await Promise.all([
-                    bcrypt.hash(password, 12),
-                    bcrypt.hash(password, 12),
-                ]);
+            const [studentPasswordHash, parentPasswordHash] = await Promise.all([
+                bcrypt.hash(password, 12),
+                bcrypt.hash(password, 12),
+            ]);
 
             return {
                 ...row,
@@ -135,7 +131,6 @@ export const importStudents = async (rows: ImportStudentRow[]) => {
     );
 
     return prisma.$transaction(async (tx) => {
-        // Cache dan tracking menggunakan nama orang tua (parentName) sebagai key
         const parentCache = new Map<string, string>();
         const createdParentNames = new Set<string>();
         const reusedParentNames = new Set<string>();
@@ -143,55 +138,29 @@ export const importStudents = async (rows: ImportStudentRow[]) => {
         let studentCount = 0;
 
         for (const row of preparedRows) {
-            // 1. Periksa & Upsert Akun Siswa (Ini sudah benar pakai NISN)
-            const student = await userRepository.upsertStudentFromImport(
-                tx,
-                row,
-                row.studentPasswordHash,
-            );
+            const student = await userRepository.upsertStudentFromImport(tx, row, row.studentPasswordHash);
 
             const parentNameKey = row.parentName.trim();
             let parentId = parentCache.get(parentNameKey);
 
             if (!parentId) {
-                // 2. Cari berdasarkan nama di tabel User (role PARENT)
-                const existingParents =
-                    await userRepository.findParentsByName(
-                        tx,
-                        parentNameKey,
-                    );
+                const existingParents = await userRepository.findParentsByName(tx, parentNameKey);
 
                 if (existingParents.length > 1) {
-                    throw new AppError(
-                        409,
-                        `Terdapat lebih dari satu akun orang tua dengan nama ${row.parentName}`,
-                    );
+                    throw new AppError(409, `Terdapat lebih dari satu akun orang tua dengan nama ${row.parentName}`);
                 }
 
                 if (existingParents.length === 1) {
                     const existingParent = existingParents[0];
 
                     if (existingParent.user.role !== UserRole.PARENT) {
-                        throw new AppError(
-                            409,
-                            "Akun dengan nama tersebut bukan akun orang tua",
-                        );
+                        throw new AppError(409, "Akun dengan nama tersebut bukan akun orang tua");
                     }
 
                     parentId = existingParent.id;
                     reusedParentNames.add(parentNameKey);
-
-                    // Opsional: Update data telefon/alamat ortu jika ad
                 } else {
-                    // 3. Jika benar-benar belum ada, buat baru via upsertParentFromImport
-                    // Kita gunakan NISN anak ini sebagai penanda username unik pertama kalinya
-                    const parent =
-                        await userRepository.upsertParentFromImport(
-                            tx,
-                            row,
-                            row.parentPasswordHash,
-                            row.phone,
-                        );
+                    const parent = await userRepository.upsertParentFromImport(tx, row, row.parentPasswordHash, row.phone);
 
                     parentId = parent.parent!.id;
                     createdParentNames.add(parentNameKey);
@@ -200,7 +169,6 @@ export const importStudents = async (rows: ImportStudentRow[]) => {
                 parentCache.set(parentNameKey, parentId);
             }
 
-            // 4. Hubungkan orang tua dengan siswa via pivot table (Upsert agar tidak duplikat relasi)
             await tx.parentStudent.upsert({
                 where: {
                     parentId_studentId: {

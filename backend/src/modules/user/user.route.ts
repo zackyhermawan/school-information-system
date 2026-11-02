@@ -18,11 +18,7 @@ router.get("/parents/:parentId/students", userController.findChildrenByParentId)
 router.get("/students/:studentId/guardians", userController.findGuardiansByStudentId);
 router.patch("/parents/:parentId/students/:studentId", userController.updateParentStudent);
 router.delete("/parents/:parentId/students/:studentId", userController.deleteParentStudent);
-router.post(
-    "/import-students",
-    uploadExcel.single("file"),
-    userController.importStudents,
-);
+router.post("/import-students", uploadExcel.single("file"), userController.importStudents);
 
 router.get("/", userController.findAll);
 router.get("/:id", userController.findById);
