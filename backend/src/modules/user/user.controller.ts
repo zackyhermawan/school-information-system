@@ -1,24 +1,8 @@
 import { RequestHandler } from "express";
-import { UserRole } from "@prisma/client";
 import * as userService from "./user.service";
-import { createTeacherSchema, createStudentSchema, createParentSchema, updateUserSchema, updateUserStatusSchema, userQuerySchema, idParamSchema, updateTeacherProfileSchema, updateStudentProfileSchema, updateParentProfileSchema, createParentStudentSchema, parentIdSchema, studentIdSchema, updateParentStudentSchema, importStudentsSchema } from "./user.validation";
+import { createTeacherSchema, createStudentSchema, createParentSchema, updateUserStatusSchema, idParamSchema, updateTeacherProfileSchema, updateStudentProfileSchema, updateParentProfileSchema, createParentStudentSchema, parentIdSchema, studentIdSchema, updateParentStudentSchema, importStudentsSchema, userQuerySchema, updateTeacherSchema, updateEmailSchema, updateStudentSchema, parentStudentId, userDropdownQuerySchema } from "./user.validation";
 import { AppError } from "../../utils/app-error";
 import { parseStudentExcel } from "../../utils/student-import";
-
-export const createPrincipal: RequestHandler = async (req, res, next) => {
-    try {
-        const validation = createTeacherSchema.parse(req.body);
-        const result = await userService.createPrincipal(validation);
-
-        return res.status(201).json({
-            success: true,
-            message: "Akun kepala sekolah berhasil dibuat",
-            data: result,
-        });
-    } catch (error) {
-        next(error);
-    }
-};
 
 export const createTeacher: RequestHandler = async (req, res, next) => {
     try {
@@ -87,18 +71,74 @@ export const importStudents: RequestHandler = async (req, res, next) => {
     }
 };
 
-export const findAll: RequestHandler = async (req, res, next) => {
+export const findTeachers: RequestHandler = async (req, res, next) => {
     try {
         const validation = userQuerySchema.parse(req.query);
-
-        const result = await userService.findAll({
-            role: validation.role as UserRole | undefined,
-            search: validation.search,
-        });
+        const result = await userService.findTeachers(validation);
 
         return res.status(200).json({
             success: true,
-            message: "Data pengguna berhasil diambil",
+            message: "Data Guru berhasil diambil",
+            ...result,
+        });
+    } catch (error) {
+        next(error);
+    }
+}
+
+export const findStudents: RequestHandler = async (req, res, next) => {
+    try {
+        const validation = userQuerySchema.parse(req.query);
+        const result = await userService.findStudents(validation);
+
+        return res.status(200).json({
+            success: true,
+            message: "Data siswa berhasil diambil",
+            ...result,
+        });
+    } catch (error) {
+        next(error);
+    }
+}
+
+export const findParents: RequestHandler = async (req, res, next) => {
+    try {
+        const validation = userQuerySchema.parse(req.query);
+        const result = await userService.findParents(validation);
+
+        return res.status(200).json({
+            success: true,
+            message: "Data orang tua berhasil diambil",
+            ...result,
+        });
+    } catch (error) {
+        next(error);
+    }
+}
+
+export const findTeachersForDropdown: RequestHandler = async (req, res, next) => {
+    try {
+        const query = userDropdownQuerySchema.parse(req.query)
+        const result = await userService.findTeachersForDropwodn(query);
+
+        return res.status(200).json({
+            success: true,
+            message: "Data guru berhasil diambil",
+            data: result,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export const findStudentsForDropdown: RequestHandler = async (req, res, next) => {
+    try {
+        const query = userDropdownQuerySchema.parse(req.query)
+        const result = await userService.findStudentsForDropdown(query);
+
+        return res.status(200).json({
+            success: true,
+            message: "Data siswa berhasil diambil",
             data: result,
         });
     } catch (error) {
@@ -121,16 +161,64 @@ export const findById: RequestHandler = async (req, res, next) => {
     }
 };
 
-export const update: RequestHandler = async (req, res, next) => {
+export const updateTeacher: RequestHandler = async (req, res, next) => {
     try {
         const params = idParamSchema.parse(req.params);
-        const validation = updateUserSchema.parse(req.body);
-
-        const result = await userService.update(params.id, validation);
+        const validation = updateTeacherSchema.parse(req.body);
+        const result = await userService.updateTeacher(params.id, validation);
 
         return res.status(200).json({
             success: true,
-            message: "Data pengguna berhasil diperbarui",
+            message: "Data guru berhasil diperbarui",
+            data: result,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export const updateStudent: RequestHandler = async (req, res, next) => {
+    try {
+        const params = idParamSchema.parse(req.params);
+        const validation = updateStudentSchema.parse(req.body);
+        const result = await userService.updateStudent(params.id, validation);
+
+        return res.status(200).json({
+            success: true,
+            message: "Data siswa berhasil diperbarui",
+            data: result,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export const updateParent: RequestHandler = async (req, res, next) => {
+    try {
+        const params = idParamSchema.parse(req.params);
+        const validation = updateStudentSchema.parse(req.body);
+        const result = await userService.updateParent(params.id, validation);
+
+        return res.status(200).json({
+            success: true,
+            message: "Data orang tua berhasil diperbarui",
+            data: result,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export const changeEmail: RequestHandler = async (req, res, next) => {
+    try {
+        const userId = req.user!.userId;
+        const validation = updateEmailSchema.parse(req.body);
+
+        const result = await userService.changeEmail(userId, validation);
+
+        return res.status(200).json({
+            success: true,
+            message: "Email berhasil diperbarui",
             data: result,
         });
     } catch (error) {
@@ -158,7 +246,7 @@ export const updateStatus: RequestHandler = async (req, res, next) => {
 export const resetUserPassword: RequestHandler = async (req, res, next) => {
     try {
         const params = idParamSchema.parse(req.params)
-        const result = await userService.resetUserPassword(req.user!.userId, params.id);
+        const result = await userService.resetUserPassword(params.id);
 
         return res.status(200).json({
             success: true,
@@ -172,10 +260,10 @@ export const resetUserPassword: RequestHandler = async (req, res, next) => {
 
 export const updateTeacherProfile: RequestHandler = async (req, res, next) => {
     try {
-        const params = idParamSchema.parse(req.params);
+        const userId = req.user!.userId;
         const validation = updateTeacherProfileSchema.parse(req.body);
 
-        const result = await userService.updateTeacherProfile(params.id, validation);
+        const result = await userService.updateTeacherProfile(userId, validation);
 
         return res.status(200).json({
             success: true,
@@ -189,10 +277,10 @@ export const updateTeacherProfile: RequestHandler = async (req, res, next) => {
 
 export const updateStudentProfile: RequestHandler = async (req, res, next) => {
     try {
-        const params = idParamSchema.parse(req.params);
+        const userId = req.user!.userId;
         const validation = updateStudentProfileSchema.parse(req.body);
 
-        const result = await userService.updateStudentProfile(params.id, validation);
+        const result = await userService.updateStudentProfile(userId, validation);
 
         return res.status(200).json({
             success: true,
@@ -206,10 +294,10 @@ export const updateStudentProfile: RequestHandler = async (req, res, next) => {
 
 export const updateParentProfile: RequestHandler = async (req, res, next) => {
     try {
-        const params = idParamSchema.parse(req.params);
+        const userId = req.user!.userId;
         const validation = updateParentProfileSchema.parse(req.body);
 
-        const result = await userService.updateParentProfile(params.id, validation);
+        const result = await userService.updateParentProfile(userId, validation);
 
         return res.status(200).json({
             success: true,
@@ -223,11 +311,9 @@ export const updateParentProfile: RequestHandler = async (req, res, next) => {
 
 export const createParentStudent: RequestHandler = async (req, res, next) => {
     try {
-        const params = parentIdSchema.parse(req.params)
-        const studentId = studentIdSchema.parse(req.body);
         const validation = createParentStudentSchema.parse(req.body);
 
-        const result = await userService.createParentStudent(params.parentId, studentId.studentId, validation);
+        const result = await userService.createParentStudent(validation);
 
         return res.status(201).json({
             success: true,
@@ -254,6 +340,21 @@ export const findChildrenByParentId: RequestHandler = async (req, res, next) => 
     }
 };
 
+export const findParentStudentById: RequestHandler = async (req, res, next) => {
+    try {
+        const params = parentStudentId.parse(req.params)
+        const result = await userService.findParentStudentById(params.parentStudentId);
+
+        return res.status(200).json({
+            success: true,
+            message: "Data orang tua berhasil diambil",
+            data: result,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
 export const findGuardiansByStudentId: RequestHandler = async (req, res, next) => {
     try {
         const params = studentIdSchema.parse(req.params)
@@ -271,10 +372,8 @@ export const findGuardiansByStudentId: RequestHandler = async (req, res, next) =
 
 export const updateParentStudent: RequestHandler = async (req, res, next) => {
     try {
-        const paramStudentId = studentIdSchema.parse(req.params)
-        const paramParentId = parentIdSchema.parse(req.params)
         const validation = updateParentStudentSchema.parse(req.body);
-        const result = await userService.updateParentStudent(paramParentId.parentId, paramStudentId.studentId, validation);
+        const result = await userService.updateParentStudent(validation);
 
         return res.status(200).json({
             success: true,
@@ -288,9 +387,8 @@ export const updateParentStudent: RequestHandler = async (req, res, next) => {
 
 export const deleteParentStudent: RequestHandler = async (req, res, next) => {
     try {
-        const paramStudentId = studentIdSchema.parse(req.params)
-        const paramParentId = parentIdSchema.parse(req.params)
-        await userService.deleteParentStudent(paramParentId.parentId, paramStudentId.studentId);
+        const params = parentStudentId.parse(req.params)
+        await userService.deleteParentStudent(params.parentStudentId);
 
         return res.status(200).json({
             success: true,

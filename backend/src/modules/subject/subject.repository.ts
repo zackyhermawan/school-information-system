@@ -1,11 +1,10 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../lib/prisma";
+import { SubjectQueryInput } from "./subject.validation";
 
-export const findMany = (skip: number, take: number, where: Prisma.SubjectWhereInput) => {
+export const findMany = (where: SubjectQueryInput) => {
     return prisma.subject.findMany({
         where,
-        skip,
-        take,
         orderBy: {
             createdAt: "desc",
         },
@@ -43,8 +42,36 @@ export const update = (id: string, data: Prisma.SubjectUpdateInput) => {
     });
 };
 
-export const remove = (id: string) => {
-    return prisma.subject.delete({
-        where: { id },
+export const updateStatus = (id: string) => {
+    return prisma.$transaction(async (tx) => {
+        const current = await tx.subject.findFirstOrThrow({
+            where: { id },
+            select: { isActive: true },
+        });
+
+        return tx.subject.update({
+            where: { id },
+            data: { isActive: !current.isActive },
+        });
     });
+};
+
+export const findMySubjects = async (userId: string, academicYearId?: string) => {
+  return prisma.subject.findMany({
+    where: {
+      teachingAssignments: {
+        some: {
+          teacher: {
+            userId,
+          },
+          classGroup: {
+            academicYearId,
+          }
+        },
+      },
+    },
+    orderBy: {
+      name: 'asc',
+    },
+  });
 };

@@ -6,28 +6,38 @@ import uploadExcel from "../../middlewares/upload-excel.middleware";
 
 const router = Router();
 
-router.use(authenticate, authorize(UserRole.ADMIN));
+router.use(authenticate);
 
-router.post("/principals", userController.createPrincipal);
-router.post("/teachers", userController.createTeacher);
-router.post("/students", userController.createStudent);
-router.post("/parents", userController.createParent);
+// router.post("/principals", userController.createPrincipal);
+router.post("/teachers", authorize(UserRole.ADMIN, UserRole.PRINCIPAL), userController.createTeacher);
+router.post("/students", authorize(UserRole.ADMIN, UserRole.PRINCIPAL), userController.createStudent);
+router.post("/parents", authorize(UserRole.ADMIN, UserRole.PRINCIPAL), userController.createParent);
 
-router.post("/parents/:parentId/students", userController.createParentStudent);
-router.get("/parents/:parentId/students", userController.findChildrenByParentId);
-router.get("/students/:studentId/guardians", userController.findGuardiansByStudentId);
-router.patch("/parents/:parentId/students/:studentId", userController.updateParentStudent);
-router.delete("/parents/:parentId/students/:studentId", userController.deleteParentStudent);
-router.post("/import-students", uploadExcel.single("file"), userController.importStudents);
+router.get("/students", authorize(UserRole.ADMIN, UserRole.PRINCIPAL), userController.findStudents);
+router.get("/students/dropdown", authorize(UserRole.ADMIN, UserRole.PRINCIPAL), userController.findStudentsForDropdown);
+router.get("/parents", authorize(UserRole.ADMIN, UserRole.PRINCIPAL), userController.findParents);
+router.get("/teachers", authorize(UserRole.ADMIN, UserRole.PRINCIPAL), userController.findTeachers);
+router.get("/teachers/dropdown", authorize(UserRole.ADMIN, UserRole.PRINCIPAL), userController.findTeachersForDropdown);
 
-router.get("/", userController.findAll);
-router.get("/:id", userController.findById);
+router.delete("/parents/:parentStudentId/students", authorize(UserRole.ADMIN, UserRole.PRINCIPAL), userController.deleteParentStudent);
+router.get("/parents/:parentId/students", authorize(UserRole.ADMIN, UserRole.PRINCIPAL, UserRole.PARENT), userController.findChildrenByParentId);
+router.get('/parents/:parentStudentId/parent/student', authorize(UserRole.ADMIN, UserRole.STUDENT), userController.findParentStudentById)
+router.get("/students/:studentId/guardians", authorize(UserRole.ADMIN, UserRole.PRINCIPAL), userController.findGuardiansByStudentId);
+router.patch("/parents/:parentId/students/:studentId", authorize(UserRole.ADMIN, UserRole.PRINCIPAL), userController.updateParentStudent);
+router.post("/parents/students", authorize(UserRole.ADMIN, UserRole.PRINCIPAL), userController.createParentStudent);
+router.post("/import-students", authorize(UserRole.ADMIN, UserRole.PRINCIPAL), uploadExcel.single("file"), userController.importStudents);
 
-router.patch("/:id", userController.update);
-router.patch("/:id/reset-password", userController.resetUserPassword);
-router.patch("/:id/status", userController.updateStatus);
-router.patch("/:id/profile", userController.updateTeacherProfile);
-router.patch("/:id/student-profile", userController.updateStudentProfile);
-router.patch("/:id/parent-profile", userController.updateParentProfile);
+router.patch("/change-email", authorize(UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT), userController.changeEmail);
+
+router.patch("/profile", authorize(UserRole.TEACHER), userController.updateTeacherProfile);
+router.patch("/student-profile", authorize(UserRole.STUDENT), userController.updateStudentProfile);
+router.patch("/parent-profile", authorize(UserRole.PARENT), userController.updateParentProfile);
+
+router.get("/:id", authorize(UserRole.ADMIN, UserRole.PRINCIPAL, UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT), userController.findById);
+router.patch("/:id/update-teacher", authorize(UserRole.ADMIN, UserRole.PRINCIPAL), userController.updateTeacher);
+router.patch("/:id/update-student", authorize(UserRole.ADMIN, UserRole.PRINCIPAL), userController.updateStudent);
+router.patch("/:id/update-parent", authorize(UserRole.ADMIN, UserRole.PRINCIPAL), userController.updateParent);
+router.patch("/:id/reset-password", authorize(UserRole.ADMIN, UserRole.PRINCIPAL), userController.resetUserPassword);
+router.patch("/:id/status", authorize(UserRole.ADMIN, UserRole.PRINCIPAL), userController.updateStatus);
 
 export default router;

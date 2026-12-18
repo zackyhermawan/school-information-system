@@ -1,12 +1,12 @@
 import { RequestHandler } from "express";
-import { bulkEnrollmentSchema, createEnrollmentSchema, enrollmentQuerySchema, transferEnrollmentSchema, unassignedQuerySchema } from "./enrollment.validation";
+import { academicYearIdSchema, bulkEnrollmentSchema, classGroupIdSchema, createEnrollmentSchema, enrollmentQuerySchema, findUnassignedStudentsQuerySchema, transferEnrollmentSchema } from "./enrollment.validation";
 import * as enrollmentService from "./enrollment.service";
 import { idParamSchema } from "../academic-year/academic-year.validation";
 
 export const findAll: RequestHandler = async (req, res, next) => {
     try {
-        const query = enrollmentQuerySchema.parse(req.query);
-        const result = await enrollmentService.findAll(query);
+        const params = classGroupIdSchema.parse(req.params);
+        const result = await enrollmentService.findAll(params.classGroupId);
 
         return res.status(200).json({
             success: true,
@@ -20,8 +20,9 @@ export const findAll: RequestHandler = async (req, res, next) => {
 
 export const findUnsignedStudents: RequestHandler = async (req, res, next) => {
     try {
-        const params = unassignedQuerySchema.parse(req.query);
-        const result = await enrollmentService.findUnsignedStudents(params.academicYearId);
+        const params = academicYearIdSchema.parse(req.params);
+        const query = findUnassignedStudentsQuerySchema.parse(req.query)
+        const result = await enrollmentService.findUnsignedStudents(params.academicYearId, query.search);
 
         return res.status(200).json({
             success: true,

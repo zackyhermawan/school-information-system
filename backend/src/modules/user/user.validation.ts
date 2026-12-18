@@ -1,5 +1,5 @@
 import { GuardianRelationship, UserRole } from "@prisma/client";
-import { z } from "zod";
+import { optional, z } from "zod";
 
 export const idParamSchema = z.object({
     id: z.string().uuid("ID pengguna tidak valid"),
@@ -13,32 +13,39 @@ export const studentIdSchema = z.object({
     studentId: z.string().uuid("ID siswa tidak valid"),
 })
 
+export const parentStudentId = z.object({
+    parentStudentId: z.string().uuid("ID orang tua tidak valid"),
+})
+
 // User
-const baseUserSchema = z.object({
-    name: z.string().trim().min(1, "Nama wajib diisi"),
-    username: z.string().trim().min(1, "Username wajib diisi"),
-    email: z.string().trim().min(1, "Email wajib diisi").email("Format email tidak valid").optional(),
-    password: z.string().min(1, "Password wajib diisi").min(8, "Password minimal 8 karakter"),
+export const createTeacherSchema = z.object({
+    name: z.string().min(1, "Nama wajib diisi"),
+    username: z.string().min(1, "Username wajib diisi"),
+    birthDate: z.coerce.date({error: "Tanggal lahir tidak valid"}).optional(),
+    academicDegree: z.string().optional(),
+    phone: z.string().optional(),
+    address: z.string().optional(),
 });
 
-export const createTeacherSchema = baseUserSchema.extend({
-    academicDegree: z.string().trim().optional(),
+export const createStudentSchema = z.object({
+    name: z.string().min(1, "Nama wajib diisi"),
+    username: z.string().min(1, "Username wajib diisi"),
+    birthDate: z.coerce.date({error: "Tanggal lahir tidak valid"}).optional(),
+    address: z.string().optional(),
+});
+
+export const createParentSchema = z.object({
+    name: z.string().min(1, "Nama wajib diisi"),
+    username: z.string().min(1, "Username wajib diisi"),
     phone: z.string().trim().optional(),
     address: z.string().trim().optional(),
 });
 
-export const createStudentSchema = baseUserSchema.extend({
-    birthDate: z.coerce.date({error: "Format tanggal lahir tidak valid"}).optional(),
-    address: z.string().trim().optional(),
-});
+export const updateTeacherSchema = createTeacherSchema.partial()
+export const updateStudentSchema = createStudentSchema.partial()
+export const updateParentchema = createParentSchema.partial()
 
-export const createParentSchema = baseUserSchema.extend({
-    phone: z.string().trim().optional(),
-    address: z.string().trim().optional(),
-});
-
-export const updateUserSchema = z.object({
-    name: z.string().trim().min(1, "Nama tidak boleh kosong").optional(),
+export const updateEmailSchema = z.object({
     email: z.string().trim().min(1, "Email tidak boleh kosong").email("Format email tidak valid").optional(),
 })
 
@@ -47,9 +54,15 @@ export const updateUserStatusSchema = z.object({
 });
 
 export const userQuerySchema = z.object({
-    role: z.enum(UserRole).optional(),
     search: z.string().trim().optional(),
-});
+    isActive: z.enum(["true", "false"]).transform((value) => value === "true").optional(),
+    page: z.coerce.number().int().positive().default(1),
+    limit: z.coerce.number().int().positive().max(100).default(10),
+})
+
+export const userDropdownQuerySchema = z.object({
+    search: z.string().trim().optional()
+})
 
 export const importStudentRowSchema = z.object({
     nisn: z.coerce.string().trim().min(1, "NISN wajib diisi"),
@@ -61,7 +74,7 @@ export const importStudentRowSchema = z.object({
     ),
     studentAddress: z.string().trim().nullable().optional(),
     parentName: z.string().trim().min(1, "Nama orang tua wajib diisi"),
-    parentPhone: z.coerce.string().trim().min(1, "Nomor telepon orang tua wajib diisi").optional(),
+    parentPhone: z.coerce.string().trim().min(1, "Nomor telepon orang tua wajib diisi"),
     parentAddress: z.coerce.string().trim().nullable().optional(),
     relationship: z.enum(GuardianRelationship),
     isPrimary: z.boolean().default(false),
@@ -75,7 +88,6 @@ export const updateTeacherProfileSchema = z.object({
 })
 
 export const updateStudentProfileSchema = z.object({
-    birthDate: z.coerce.date().nullable().optional(),
     address: z.string().trim().min(1).nullable().optional(),
 })
 
@@ -86,22 +98,26 @@ export const updateParentProfileSchema = z.object({
 
 // Parent - Student relationship
 export const createParentStudentSchema = z.object({
+    parentId: z.string().uuid("ID orang tua tidak valid"),
+    studentId: z.string().uuid("ID siswa tidak valid"),
     relationship: z.enum(GuardianRelationship),
     isPrimary: z.boolean().default(false),
 });
 
-export const updateParentStudentSchema = z.object({
-    relationship: z.enum(GuardianRelationship).optional(),
-    isPrimary: z.boolean().optional(),
-})
+export const updateParentStudentSchema = createParentStudentSchema.partial()
 
 // User
 export type CreateTeacherInput = z.infer<typeof createTeacherSchema>;
 export type CreateStudentInput = z.infer<typeof createStudentSchema>;
 export type CreateParentInput = z.infer<typeof createParentSchema>;
-export type UpdateUserInput = z.infer<typeof updateUserSchema>;
+export type UpdateTeacherInput = z.infer<typeof updateTeacherSchema>;
+export type UpdateStudentInput = z.infer<typeof updateStudentSchema>;
+export type UpdateParentInput = z.infer<typeof updateParentchema>;
+export type UpdateEmailInput = z.infer<typeof updateEmailSchema>;
 export const importStudentsSchema = z.array(importStudentRowSchema).min(1, "Data siswa tidak boleh kosong");
 export type ImportStudentRow = z.infer<typeof importStudentRowSchema>;
+export type UserQueryInput = z.infer<typeof userQuerySchema>;
+export type UserDropdownQueryInput = z.infer<typeof userDropdownQuerySchema>;
 
 // Profile
 export type UpdateTeacherProfileInput = z.infer<typeof updateTeacherProfileSchema>;

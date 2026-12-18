@@ -10,6 +10,7 @@ export const academicYearIdSchema = z.object({
 });
 
 export const createSemesterSchema = z.object({
+    academicYearId: z.string().uuid("ID tahun ajaran tidak valid"),
     type: z.enum(SemesterType, {error: "Tipe semester harus Ganjil atau Genap"}),
     name: z.string().trim().min(1, "Nama semester wajib diisi"),
     startDate: z.coerce.date({error: "Format tanggal mulai tidak valid"}),
@@ -17,6 +18,7 @@ export const createSemesterSchema = z.object({
 })
 
 export const updateSemesterSchema = z.object({
+    academicYearId: z.string().uuid("ID tahun ajaran tidak valid").optional(),
     name: z.string().trim().min(1, { message: "Nama semester tidak boleh kosong" }).optional(),
     startDate: z.coerce.date({error: "Format tanggal mulai tidak valid"}).optional(),
     endDate: z.coerce.date({error: "Format tanggal selesai tidak valid"}).optional(),

@@ -2,22 +2,16 @@ import { SemesterType } from "@prisma/client";
 import { prisma } from "../../lib/prisma";
 import { CreateSemesterInput, UpdateSemesterInput } from "./semester.validation";
 
-export const create = (academicYearId: string, data: CreateSemesterInput) => {
+export const create = (data: CreateSemesterInput) => {
     return prisma.semester.create({
-        data: {
-            academicYearId,
-            ...data
-        }
+        data
     });
 };
 
 export const findAll = (academicYearId: string) => {
     return prisma.semester.findMany({
         where: { academicYearId },
-        orderBy: { type: "asc" },
-        include: {
-            
-        }
+        orderBy: { type: "asc" }
     });
 };
 

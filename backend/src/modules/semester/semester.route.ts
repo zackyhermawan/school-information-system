@@ -6,11 +6,12 @@ import { requirePasswordChanged } from "../../middlewares/required-change-passwo
 
 const router = Router();
 
-router.use(authenticate, requirePasswordChanged, authorize(UserRole.ADMIN));
+router.use(authenticate);
 
-router.get("/", semesterController.findAll);
-router.post("/:academicYearId", semesterController.create);
-router.patch("/:id/activate", semesterController.activate);
-router.patch("/:id", semesterController.update);
+router.post("/", authorize(UserRole.ADMIN, UserRole.PRINCIPAL), semesterController.create);
+router.get("/:academicYearId/academic", authorize(UserRole.ADMIN, UserRole.PRINCIPAL, UserRole.TEACHER, UserRole.STUDENT), semesterController.findAll);
+router.get("/:id", authorize(UserRole.ADMIN, UserRole.PRINCIPAL), semesterController.findById);
+router.patch("/:id/activate", authorize(UserRole.ADMIN, UserRole.PRINCIPAL), semesterController.activate);
+router.patch("/:id", authorize(UserRole.ADMIN, UserRole.PRINCIPAL), semesterController.update);
 
 export default router;

@@ -6,9 +6,8 @@ import { academicYearIdSchema } from "./semester.validation";
 export const create: RequestHandler = async (req, res, next) => {
     try {
         const validation = createSemesterSchema.parse(req.body);
-        const param = academicYearIdSchema.parse(req.params)
 
-        const result = await semesterService.create(param.academicYearId, validation);
+        const result = await semesterService.create(validation);
 
         return res.status(201).json({
             success: true,
@@ -22,8 +21,23 @@ export const create: RequestHandler = async (req, res, next) => {
 
 export const findAll: RequestHandler = async (req, res, next) => {
     try {
-        const query = academicYearIdSchema.parse(req.query);
-        const result = await semesterService.findAll(query.academicYearId);
+        const params = academicYearIdSchema.parse(req.params);
+        const result = await semesterService.findAll(params.academicYearId);
+
+        return res.status(200).json({
+            success: true,
+            message: "Data semester berhasil diambil",
+            data: result,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export const findById: RequestHandler = async (req, res, next) => {
+    try {
+        const params = idParamSchema.parse(req.params);
+        const result = await semesterService.findById(params.id);
 
         return res.status(200).json({
             success: true,
@@ -37,7 +51,7 @@ export const findAll: RequestHandler = async (req, res, next) => {
 
 export const update: RequestHandler = async (req, res, next) => {
     try {
-        const param = idParamSchema.parse(req.params)
+        const param = idParamSchema.parse(req.params);
         const validation = updateSemesterSchema.parse(req.body);
         const result = await semesterService.update(param.id, validation);
 

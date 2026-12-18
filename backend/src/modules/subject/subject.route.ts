@@ -6,12 +6,13 @@ import { requirePasswordChanged } from "../../middlewares/required-change-passwo
 
 const router = Router();
 
-router.use(authenticate, requirePasswordChanged, authorize(UserRole.ADMIN));
+router.use(authenticate)
 
-router.get("/", subjectController.getSubjects);
-router.post("/", subjectController.createSubject);
-router.get("/:id", subjectController.getSubjectById);
-router.patch("/:id", subjectController.updateSubject);
-router.patch("/:id/status", subjectController.updateSubjectStatus);
+router.get("/", authorize(UserRole.ADMIN, UserRole.PRINCIPAL, UserRole.TEACHER), subjectController.getSubjects);
+router.post("/", authorize(UserRole.ADMIN, UserRole.PRINCIPAL), subjectController.createSubject);
+router.get('/teacher/my-subjects', authenticate, authorize('TEACHER'), subjectController.getMySubjects);
+router.get("/:id", authorize(UserRole.ADMIN, UserRole.PRINCIPAL), subjectController.getSubjectById);
+router.patch("/:id", authorize(UserRole.ADMIN, UserRole.PRINCIPAL), subjectController.updateSubject);
+router.patch("/:id/status", authorize(UserRole.ADMIN, UserRole.PRINCIPAL), subjectController.updateSubjectStatus);
 
 export default router;

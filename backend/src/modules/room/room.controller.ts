@@ -10,7 +10,7 @@ export const getRooms: RequestHandler = async (req, res, next) => {
         res.status(200).json({
             success: true,
             message: "Berhasil mengambil data ruangan",
-            ...result,
+            data: result,
         });
     } catch (error) {
         next(error);

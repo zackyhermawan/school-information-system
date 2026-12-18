@@ -1,7 +1,7 @@
 import { AppError } from "../../utils/app-error";
 import * as academicYearRepository from "../academic-year/academic-year.repository";
 import * as classGroupRepository from "./class-group.repository";
-import { CreateClassGroupInput, UpdateClassGroupInput } from "./class-group.validation";
+import { ClassGroupsQueryInput, CreateClassGroupInput, UpdateClassGroupInput } from "./class-group.validation";
 
 const validateHomeroomTeacher = async (teacherId: string | null | undefined) => {
     if (teacherId === undefined || teacherId === null) {
@@ -23,14 +23,14 @@ const validateHomeroomTeacher = async (teacherId: string | null | undefined) => 
     }
 };
 
-export const create = async (academicYearId: string, data: CreateClassGroupInput) => {
-    const academicYear = await academicYearRepository.findById(academicYearId);
+export const create = async (data: CreateClassGroupInput) => {
+    const academicYear = await academicYearRepository.findById(data.academicYearId);
 
     if (!academicYear) {
         throw new AppError(404, "Tahun ajaran tidak ditemukan");
     }
 
-    const existing = await classGroupRepository.findByName(academicYearId, data.name);
+    const existing = await classGroupRepository.findByName(data.academicYearId, data.name);
 
     if (existing) {
         throw new AppError(409, "Nama kelas sudah digunakan pada tahun ajaran ini");
@@ -38,17 +38,42 @@ export const create = async (academicYearId: string, data: CreateClassGroupInput
 
     await validateHomeroomTeacher(data.homeroomTeacherId);
 
-    return classGroupRepository.create(academicYearId, data);
+    return classGroupRepository.create(data);
 };
 
-export const findAll = async (academicYearId: string) => {
-    const academicYear = await academicYearRepository.findById(academicYearId);
-
-    if (!academicYear) {
-        throw new AppError(404, "Tahun ajaran tidak ditemukan");
+export const findAll = async (query: ClassGroupsQueryInput) => {
+    const { search, academicYearId, gradeLevel } = query;
+    
+    const where = {
+        ...(search && {
+            OR: [
+                {
+                    name: {
+                        contains: search,
+                        mode: "insensitive" as const
+                    }
+                },
+                {
+                    homeroomTeacher: {
+                        user: {
+                            name: {
+                                contains: search,
+                                mode: 'insensitive',
+                            },
+                        },
+                    },
+                },
+            ]
+        }),
+        ...(academicYearId && {academicYearId}),
+        ...(gradeLevel && {gradeLevel}),
     }
 
-    return classGroupRepository.findAll(academicYearId);
+    return classGroupRepository.findAll(where)
+};
+
+export const findByAcademicYearId = async (academicYearId: string) => {
+    return classGroupRepository.findByAcademicYear(academicYearId)
 };
 
 export const findById = async (id: string) => {
@@ -83,4 +108,30 @@ export const update = async (id: string, data: UpdateClassGroupInput) => {
     }
 
     return classGroupRepository.update(id, data);
+};
+
+export const remove = async (id: string) => {
+    const classGroup = await classGroupRepository.findById(id);
+
+    if (!classGroup) {
+        throw new AppError(404, "Kelas tidak ditemukan");
+    }
+
+    if (classGroup._count.enrollments || classGroup._count.teachingAssignments) {
+        throw new AppError(400, "Data kelas tidak bisa dihapus, karena sudah ada guru dan siswa")
+    }
+
+    return classGroupRepository.remove(id)
+}
+
+export const findMyClassGroups = async (userId: string, academicYearId?: string) => {
+    if(academicYearId) {
+        const academicYear = await academicYearRepository.findById(academicYearId);
+    
+        if (!academicYear) {
+            throw new AppError(404, "Tahun ajaran tidak ditemukan");
+        }
+    }
+
+    return await classGroupRepository.findMyClassGroups(userId, academicYearId);
 };

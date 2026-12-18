@@ -1,5 +1,5 @@
 import { prisma } from "../../lib/prisma";
-import { CreateAcademicYearInput, UpdateAcademicYearInput } from "./academic-year.validation";
+import { AcademicYearQueryInput, CreateAcademicYearInput, UpdateAcademicYearInput } from "./academic-year.validation";
 
 export const create = (data: CreateAcademicYearInput) => {
     return prisma.academicYear.create({
@@ -7,14 +7,15 @@ export const create = (data: CreateAcademicYearInput) => {
     });
 };
 
-export const findAll = () => {
+export const findAll = (where: AcademicYearQueryInput) => {
     return prisma.academicYear.findMany({
-        include: {
-            semesters: {
-                orderBy: {
-                    type: "asc",
-                },
-            },
+        where,
+        select: {
+            id: true,
+            name: true,
+            startDate: true,
+            endDate: true,
+            isActive: true
         },
         orderBy: {
             startDate: "desc",
@@ -25,15 +26,27 @@ export const findAll = () => {
 export const findById = (id: string) => {
     return prisma.academicYear.findUnique({
         where: { id },
-        include: {
-            semesters: {
-                orderBy: {
-                    type: "asc",
-                },
-            },
+        select: {
+            id: true,
+            name: true,
+            startDate: true,
+            endDate: true,
+            isActive: true
         },
     });
 };
+
+export const findActiveAcademicYear = () => {
+    return prisma.academicYear.findFirst({
+        where: {
+            isActive: true
+        },
+        select: {
+            id: true,
+            name: true,
+        }
+    })
+}
 
 export const findByName = (name: string) => {
     return prisma.academicYear.findUnique({

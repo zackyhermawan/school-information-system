@@ -1,6 +1,7 @@
 import { prisma } from "../../lib/prisma";
 import { Prisma, UserRole } from "@prisma/client";
-import { CreateTeacherInput, CreateStudentInput, CreateParentInput, UpdateUserInput, UpdateTeacherProfileInput, UpdateStudentProfileInput, UpdateParentProfileInput, CreateParentStudentInput, UpdateParentStudentInput, ImportStudentRow } from "./user.validation";
+import { CreateTeacherInput, CreateStudentInput, CreateParentInput, UpdateTeacherProfileInput, UpdateStudentProfileInput, UpdateParentProfileInput, CreateParentStudentInput, UpdateParentStudentInput, ImportStudentRow, UpdateEmailInput, UpdateTeacherInput, UpdateStudentInput, UpdateParentInput } from "./user.validation";
+import { AppError } from "../../utils/app-error";
 
 type Transaction = Prisma.TransactionClient;
 
@@ -16,116 +17,74 @@ export const findByUsername = (username: string) => {
     });
 };
 
-export const createPrincipal = (data: CreateTeacherInput, passwordHash: string) => {
-    return prisma.user.create({
-        data: {
-            name: data.name,
-            username: data.username,
-            email: data.email,
-            passwordHash,
-            role: UserRole.PRINCIPAL,
-            teacher: {
-                create: {
-                    academicDegree: data.academicDegree,
-                    phone: data.phone,
-                    address: data.address,
-                },
-            }
-        },
-        select: {
-            id: true,
-            name: true,
-            username: true,
-            email: true,
-            role: true,
-            isActive: true,
-            createdAt: true,
-        },
+export const createTeacher = async (data: CreateTeacherInput, password: string) => {
+    return prisma.$transaction(async (tx) => {
+        const newUser = await tx.user.create({
+            data: {
+                name: data.name,
+                username: data.username,
+                passwordHash: password,
+                role: 'TEACHER',
+            },
+        });
+
+        const newTeacher = await tx.teacher.create({
+            data: {
+                userId: newUser.id,
+                birthDate: data.birthDate ? new Date(data.birthDate) : null,
+                academicDegree: data.academicDegree,
+                phone: data.phone,
+                address: data.address,
+            },
+        });
+
+        return { user: newUser, teacher: newTeacher };
     });
 };
 
-export const createTeacher = (data: CreateTeacherInput, passwordHash: string) => {
-    return prisma.user.create({
-        data: {
-            name: data.name,
-            username: data.username,
-            email: data.email,
-            passwordHash,
-            role: UserRole.TEACHER,
-            teacher: {
-                create: {
-                    academicDegree: data.academicDegree,
-                    phone: data.phone,
-                    address: data.address,
-                },
+export const createStudent = async (data: CreateStudentInput, password: string) => {
+    return prisma.$transaction(async (tx) => {
+        const newUser = await tx.user.create({
+            data: {
+                name: data.name,
+                username: data.username,
+                passwordHash: password,
+                role: 'STUDENT',
             },
-        },
-        select: {
-            id: true,
-            name: true,
-            username: true,
-            email: true,
-            role: true,
-            isActive: true,
-            createdAt: true,
-            teacher: true,
-        },
+        });
+
+        const newStudent = await tx.student.create({
+            data: {
+                userId: newUser.id,
+                birthDate: data.birthDate ? new Date(data.birthDate) : null,
+                address: data.address,
+            },
+        });
+
+        return { user: newUser, student: newStudent };
     });
 };
 
-export const createStudent = (data: CreateStudentInput, passwordHash: string) => {
-    return prisma.user.create({
-        data: {
-            name: data.name,
-            username: data.username,
-            email: data.email,
-            passwordHash,
-            role: UserRole.STUDENT,
-            student: {
-                create: {
-                    birthDate: data.birthDate,
-                    address: data.address,
-                },
+export const createParent = async (data: CreateParentInput, password: string) => {
+    return prisma.$transaction(async (tx) => {
+        const newUser = await tx.user.create({
+            data: {
+                name: data.name,
+                username: data.username,
+                passwordHash: password,
+                role: 'PARENT',
             },
-        },
-        select: {
-            id: true,
-            name: true,
-            username: true,
-            email: true,
-            role: true,
-            isActive: true,
-            createdAt: true,
-            student: true,
-        },
-    });
-};
+        });
 
-export const createParent = (data: CreateParentInput, passwordHash: string) => {
-    return prisma.user.create({
-        data: {
-            name: data.name,
-            username: data.username,
-            email: data.email,
-            passwordHash,
-            role: UserRole.PARENT,
-            parent: {
-                create: {
-                    phone: data.phone,
-                    address: data.address,
-                },
+        const newParent = await tx.parent.create({
+            data: {
+                userId: newUser.id,
+                address: data.address,
+                phone: data.phone
             },
-        },
-        select: {
-            id: true,
-            name: true,
-            username: true,
-            email: true,
-            role: true,
-            isActive: true,
-            createdAt: true,
-            parent: true,
-        },
+        });
+
+        return { user: newUser, student: newParent };
     });
 };
 
@@ -195,36 +154,18 @@ export const upsertStudentFromImport = async (tx: Transaction,  data: ImportStud
     return user;
 };
 
-export const upsertParentFromImport = async (tx: Transaction,  data: ImportStudentRow,  parentPasswordHash: string,  phone: string) => {
-    const existingUser = await tx.user.findFirst({
+export const upsertParentFromImport = async (tx: Transaction, data: ImportStudentRow, parentPasswordHash: string, phone: string) => {
+    const user = await tx.user.upsert({
         where: {
-            name: {
-                equals: data.parentName.trim(),
-                mode: 'insensitive',
-            },
-            role: UserRole.PARENT,
+            username: phone,
         },
-        include: { parent: true },
-    });
-
-    if (existingUser && existingUser.parent) {
-        await tx.parent.update({
-            where: { id: existingUser.parent.id },
-            data: {
-                phone: data.parentPhone ?? null,
-                address: data.parentAddress ?? null,
-            },
-        });
-
-        return existingUser;
-    }
-
-    const parentUsername = `ortu_${data.nisn}`;
-
-    const user = await tx.user.create({
-        data: {
+        update: {
             name: data.parentName.trim(),
-            username: parentUsername,
+            updatedAt: new Date(),
+        },
+        create: {
+            name: data.parentName.trim(),
+            username: phone,
             passwordHash: parentPasswordHash,
             role: UserRole.PARENT,
             mustChangePassword: true,
@@ -237,6 +178,20 @@ export const upsertParentFromImport = async (tx: Transaction,  data: ImportStude
         },
         include: {
             parent: true,
+        },
+    });
+
+    if (user.role !== UserRole.PARENT || !user.parent) {
+        throw new AppError(409, "Nomor telepon tersebut sudah digunakan oleh akun selain orang tua");
+    }
+
+    await tx.parent.update({
+        where: {
+            id: user.parent.id,
+        },
+        data: {
+            phone,
+            address: data.parentAddress ?? null,
         },
     });
 
@@ -254,32 +209,13 @@ export const createParentStudentFromImport = (tx: Transaction, parentId: string,
     });
 };
 
-export const findAll = (filters: { role?: UserRole; search?: string }) => {
+export const findTeachers = (skip: number, take: number, where: Prisma.UserWhereInput) => {
     return prisma.user.findMany({
-        where: {
-            ...(filters.role && { role: filters.role }),
-            ...(filters.search && {
-                OR: [
-                    {
-                        name: {
-                            contains: filters.search,
-                            mode: "insensitive",
-                        },
-                    },
-                    {
-                        username: {
-                            contains: filters.search,
-                            mode: "insensitive",
-                        },
-                    },
-                    {
-                        email: {
-                            contains: filters.search,
-                            mode: "insensitive",
-                        },
-                    },
-                ],
-            }),
+        where,
+        skip,
+        take,
+        orderBy: {
+            username: "asc"
         },
         select: {
             id: true,
@@ -290,15 +226,138 @@ export const findAll = (filters: { role?: UserRole; search?: string }) => {
             isActive: true,
             mustChangePassword: true,
             createdAt: true,
-            teacher: true,
-            student: true,
-            parent: true,
-        },
+            updatedAt: true,
+            teacher: {
+                select: {
+                    id: true,
+                    academicDegree: true,
+                    birthDate: true,
+                    address: true,
+                    phone: true,
+                    createdAt: true,
+                    updatedAt: true
+                }
+            }
+        }
+    })
+}
+
+export const findStudents = (skip: number, take: number, where: Prisma.UserWhereInput) => {
+    return prisma.user.findMany({
+        where,
+        skip,
+        take,
         orderBy: {
-            createdAt: "desc",
+            username: "asc",
         },
+        select: {
+            id: true,
+            name: true,
+            username: true,
+            email: true,
+            isActive: true,
+            student: {
+                select: {
+                    id: true,
+                    birthDate: true,
+                    address: true,
+                }
+            },
+        },
+    })
+}
+
+export const findParents = (skip: number, take: number, where: Prisma.UserWhereInput) => {
+    return prisma.user.findMany({
+        where,
+        skip,
+        take,
+        orderBy: {
+            username: "asc"
+        },
+        select: {
+            id: true,
+            name: true,
+            username: true,
+            email: true,
+            isActive: true,
+            createdAt: true,
+            updatedAt: true,
+            parent: {
+                select: {
+                    id: true,
+                    address: true,
+                    phone: true,
+                    _count: {
+                        select: {
+                            students: true
+                        }
+                    },
+                }
+            }
+        }
+    })
+}
+
+export const count = (where: Prisma.UserWhereInput) => {
+    return prisma.user.count({
+        where,
     });
-};
+}
+
+export const findTeachersForDropdown = (search?: string) => {
+    return prisma.user.findMany({
+        where: {
+            isActive: true,
+            role: {
+                in: [UserRole.TEACHER, UserRole.PRINCIPAL]
+            },
+            ...search && {
+                OR: [
+                    { name: { contains: search, mode: "insensitive" } },
+                    { username: { contains: search, mode: "insensitive" } }
+                ]
+            }
+        },
+        select: {
+            id: true,
+            name: true,
+            username: true,
+            teacher: {
+                select: {
+                    id: true
+                }
+            }
+        }
+    })
+}
+
+export const findStudentsForDropdown = (search?: string) => {
+    return prisma.user.findMany({
+        where: {
+            isActive: true,
+            role: {
+                in: [UserRole.STUDENT]
+            },
+            ...search && {
+                OR: [
+                    { name: { contains: search, mode: "insensitive" } },
+                    { username: { contains: search, mode: "insensitive" } }
+                ]
+            }
+        },
+        select: {
+            id: true,
+            name: true,
+            username: true,
+            student: {
+                select: {
+                    id: true,
+                },
+            },
+        },
+    })
+}
 
 export const findById = (id: string) => {
     return prisma.user.findUnique({
@@ -309,17 +368,79 @@ export const findById = (id: string) => {
             username: true,
             email: true,
             role: true,
+            mustChangePassword: true,
             isActive: true,
             createdAt: true,
             updatedAt: true,
-            teacher: true,
-            student: true,
-            parent: true,
+            teacher: {
+                select: {
+                    id: true,
+                    academicDegree: true,
+                    address: true,
+                    phone: true,
+                    birthDate: true,
+                }
+            },
+            parent: {
+                select: {
+                    id: true,
+                    address: true,
+                    phone: true,
+                    _count: {
+                        select: {
+                            students: true
+                        }
+                    },
+                }
+            },
+            student: {
+                select: {
+                    id: true,
+                    birthDate: true,
+                    address: true,
+                }
+            },
         },
     });
 };
 
-export const update = (id: string, data: UpdateUserInput) => {
+export const findParent = (parentId: string) => {
+    return prisma.user.findFirst({
+        where: {
+            parent: {
+                is: { id: parentId }
+            }
+        },
+        select: {
+            id: true,
+            role: true,
+            isActive: true,
+            parent: {
+                select: { id: true } 
+            }
+        }
+    });
+}
+
+export const findStudent = (studentId: string) => {
+    return prisma.user.findFirst({
+        where: {
+            student: {
+                is: { id: studentId }
+            }
+        },
+        select: {
+            id: true,
+            role: true,
+            isActive: true,
+            student: {
+                select: { id: true } 
+            }
+        }
+    });
+}
+
+export const changeEmail = (id: string, data: UpdateEmailInput) => {
     return prisma.user.update({
         where: { id },
         data,
@@ -331,6 +452,74 @@ export const update = (id: string, data: UpdateUserInput) => {
             isActive: true,
             updatedAt: true,
         },
+    });
+};
+
+export const updateTeacher = (id: string, data: UpdateTeacherInput) => {
+    return prisma.$transaction(async (tx) => {
+        await tx.user.update({
+            where: { id },
+            data: {
+                name: data.name,
+                username: data.username
+            },
+        });
+
+        await tx.teacher.update({
+            where: {
+                userId: id
+            },
+            data: {
+                academicDegree: data.academicDegree,
+                birthDate: data.birthDate,
+                phone: data.phone,
+                address: data.address
+            }
+        })
+    });
+};
+
+export const updateStudent = (id: string, data: UpdateStudentInput) => {
+    return prisma.$transaction(async (tx) => {
+        await tx.user.update({
+            where: { id },
+            data: {
+                name: data.name,
+                username: data.username
+            },
+        });
+
+        await tx.student.update({
+            where: {
+                userId: id
+            },
+            data: {
+                birthDate: data.birthDate,
+                address: data.address
+            }
+        })
+    });
+};
+
+export const updateParent = (id: string, data: UpdateParentInput) => {
+    return prisma.$transaction(async (tx) => {
+        await tx.user.update({
+            where: { id },
+            data: {
+                name: data.name,
+                username: data.username
+            },
+        });
+
+        await tx.parent.update({
+            where: {
+                userId: id
+            },
+            data: {
+                address: data.address,
+                phone: data.phone
+            }
+        })
     });
 };
 
@@ -431,12 +620,33 @@ export const findParentStudent = (parentId: string, studentId: string) => {
     });
 };
 
-export const createParentStudent = (parentId: string, studentId: string, data: CreateParentStudentInput) => {
+export const findParentStudentById = (id: string) => {
+    return prisma.parentStudent.findUnique({
+        where: { id },
+        include: {
+            student: {
+                select: {
+                    user: {
+                        select: {
+                            id: true,
+                            name: true,
+                            username: true,
+                            email: true,
+                            isActive: true,
+                        },
+                    },
+                },
+            },
+        },
+    });
+};
+
+export const createParentStudent = (data: CreateParentStudentInput) => {
     return prisma.$transaction(async (tx) => {
         if (data.isPrimary === true) {
             await tx.parentStudent.updateMany({
                 where: {
-                    studentId,
+                    studentId: data.studentId,
                     isPrimary: true,
                 },
                 data: {
@@ -447,8 +657,8 @@ export const createParentStudent = (parentId: string, studentId: string, data: C
 
         return tx.parentStudent.create({
             data: {
-                parentId,
-                studentId,
+                parentId: data.parentId,
+                studentId: data.studentId,
                 relationship: data.relationship,
                 isPrimary: data.isPrimary,
             },
@@ -480,12 +690,12 @@ export const createParentStudent = (parentId: string, studentId: string, data: C
     });
 };
 
-export const updateParentStudent = (parentId: string, studentId: string, data: UpdateParentStudentInput) => {
+export const updateParentStudent = (data: UpdateParentStudentInput) => {
     return prisma.$transaction(async (tx) => {
         if (data.isPrimary === true) {
             await tx.parentStudent.updateMany({
                 where: {
-                    studentId,
+                    studentId: data.studentId,
                     isPrimary: true,
                 },
                 data: {
@@ -497,8 +707,8 @@ export const updateParentStudent = (parentId: string, studentId: string, data: U
         return tx.parentStudent.update({
             where: {
                 parentId_studentId: {
-                    parentId,
-                    studentId,
+                    parentId: data.parentId ?? "",
+                    studentId: data.studentId ?? "",
                 },
             },
             data,
@@ -530,14 +740,9 @@ export const updateParentStudent = (parentId: string, studentId: string, data: U
     });
 };
 
-export const deleteParentStudent = (parentId: string, studentId: string) => {
+export const deleteParentStudent = (id: string) => {
     return prisma.parentStudent.delete({
-        where: {
-            parentId_studentId: {
-                parentId,
-                studentId,
-            },
-        },
+        where: { id }
     });
 };
 
@@ -546,11 +751,12 @@ export const findChildrenByParentId = (parentId: string) => {
         where: { parentId },
         include: {
             student: {
-                include: {
+                select: {
                     user: {
                         select: {
                             id: true,
                             name: true,
+                            username: true,
                             email: true,
                             isActive: true,
                         },
@@ -569,11 +775,12 @@ export const findGuardiansByStudentId = (studentId: string) => {
         where: { studentId },
         include: {
             parent: {
-                include: {
+                select: {
                     user: {
                         select: {
                             id: true,
                             name: true,
+                            username: true,
                             email: true,
                             isActive: true,
                         },

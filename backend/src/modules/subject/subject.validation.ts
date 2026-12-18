@@ -4,6 +4,10 @@ export const idParamsSchema = z.object({
     id: z.string().uuid({ message: "ID mata pelajaran tidak valid" }),
 });
 
+export const teacherSubjectsQuerySchema = z.object({
+  academicYearId: z.string().uuid('ID tahun ajaran tidak valid').optional(),
+});
+
 export const createSubjectSchema = z.object({
     code: z.string().trim().min(1, "Kode mata pelajaran wajib diisi"),
     name: z.string().trim().min(1, "Nama mata pelajaran wajib diisi"),
@@ -18,9 +22,7 @@ export const updateSubjectSchema = z.object({
 
 export const subjectQuerySchema = z.object({
     search: z.string().trim().optional(),
-    isActive: z.enum(["true", "false"]).transform((value) => value === "true").optional(),
-    page: z.coerce.number().int().positive().default(1),
-    limit: z.coerce.number().int().positive().max(100).default(10),
+    isActive: z.enum(["true", "false"]).transform((value) => value === "true").optional()
 });
 
 export type CreateSubjectInput = z.infer<typeof createSubjectSchema>;

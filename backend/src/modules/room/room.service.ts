@@ -3,9 +3,7 @@ import { CreateRoomInput, UpdateRoomInput, RoomQueryInput } from "./room.validat
 import { AppError } from "../../utils/app-error";
 
 export const findAll = async (query: RoomQueryInput) => {
-    const { search, type, isActive, page, limit } = query;
-
-    const skip = (page - 1) * limit;
+    const { search, type, isActive } = query;
 
     const where = {
         ...(search && {
@@ -28,20 +26,7 @@ export const findAll = async (query: RoomQueryInput) => {
         ...(isActive !== undefined && { isActive }),
     };
 
-    const [rooms, total] = await Promise.all([
-        roomRepository.findMany(skip, limit, where),
-        roomRepository.count(where),
-    ]);
-
-    return {
-        data: rooms,
-        meta: {
-            total,
-            page,
-            limit,
-            totalPages: Math.ceil(total / limit),
-        },
-    };
+    return roomRepository.findMany(where)
 };
 
 export const findById = async (id: string) => {
@@ -83,13 +68,11 @@ export const update = async (id: string, data: UpdateRoomInput) => {
 };
 
 export const updateStatus = async (id: string) => {
-    const room = await roomRepository.findById(id);
+    const subject = await roomRepository.findById(id);
 
-    if (!room) {
+    if (!subject) { 
         throw new AppError(404, "Ruangan tidak ditemukan");
     }
 
-    return roomRepository.update(id, {
-        isActive: !room.isActive,
-    });
+    return roomRepository.updateStatus(id)
 };

@@ -2,81 +2,69 @@ import bcrypt from "bcryptjs";
 import { UserRole } from "@prisma/client";
 import { AppError } from "../../utils/app-error";
 import * as userRepository from "./user.repository";
-import { CreateTeacherInput, CreateStudentInput, CreateParentInput, UpdateUserInput, UpdateTeacherProfileInput, UpdateStudentProfileInput, UpdateParentProfileInput, UpdateParentStudentInput, CreateParentStudentInput, ImportStudentRow } from "./user.validation";
+import { CreateTeacherInput, CreateStudentInput, CreateParentInput, UpdateTeacherProfileInput, UpdateStudentProfileInput, UpdateParentProfileInput, UpdateParentStudentInput, CreateParentStudentInput, ImportStudentRow, UserQueryInput, UpdateEmailInput, UpdateTeacherInput, UpdateStudentInput, UpdateParentInput, UserDropdownQueryInput } from "./user.validation";
 import crypto from "crypto"
 import { sendEmail } from "../../utils/email.service";
 import { prisma } from "../../lib/prisma";
 
-export const createPrincipal = async (data: CreateTeacherInput) => {
-    if(data.email) {
-        const existingEmail = await userRepository.findByEmail(data.email);
-    
-        if (existingEmail) {
-            throw new AppError(409, "Email sudah terdaftar");
-        }
-    }
-
-    const existingUsername = await userRepository.findByUsername(data.username);
-
-    if(existingUsername) {
-        throw new AppError(409, "NIP sudah terdaftar");
-    }
-
-    const passwordHash = await bcrypt.hash(data.password, 12);
-
-    return userRepository.createPrincipal(data, passwordHash);
-};
-
 export const createTeacher = async (data: CreateTeacherInput) => {
-    if(data.email) {
-        const existingEmail = await userRepository.findByEmail(data.email);
-    
-        if (existingEmail) {
-            throw new AppError(409, "Email sudah terdaftar");
-        }
-    }
-
     const existingUsername = await userRepository.findByUsername(data.username);
 
-    if(existingUsername) {
-        throw new AppError(409, "NIP sudah terdaftar");
+    if (existingUsername) {
+        throw new AppError(409, "NIP sudah digunakan")
     }
 
-    const passwordHash = await bcrypt.hash(data.password, 12);
+    let rawPassword = '';
 
-    return userRepository.createTeacher(data, passwordHash);
+    if (data.birthDate) {
+        rawPassword = formatBirthDatePassword(data.birthDate);
+    } else {
+        rawPassword = 'password123';
+    }
+
+    const hashedPassword = await bcrypt.hash(rawPassword, 10);
+
+    return await userRepository.createTeacher(data, hashedPassword);
 };
 
 export const createStudent = async (data: CreateStudentInput) => {
-    if(data.email) {
-        const existingEmail = await userRepository.findByEmail(data.email);
-    
-        if (existingEmail) {
-            throw new AppError(409, "Email sudah terdaftar");
-        }
-    }
-
     const existingUsername = await userRepository.findByUsername(data.username);
 
-    if(existingUsername) {
-        throw new AppError(409, "NISN sudah terdaftar");
+    if (existingUsername) {
+        throw new AppError(409, "NISN sudah digunakan")
     }
 
-    const passwordHash = await bcrypt.hash(data.password, 12);
+    let rawPassword = '';
 
-    return userRepository.createStudent(data, passwordHash);
+    if (data.birthDate) {
+        rawPassword = formatBirthDatePassword(data.birthDate);
+    } else {
+        rawPassword = 'password123';
+    }
+
+    const hashedPassword = await bcrypt.hash(rawPassword, 10);
+
+    return await userRepository.createStudent(data, hashedPassword);
 };
 
 export const createParent = async (data: CreateParentInput) => {
-    const existingUsername = await userRepository.findByUsername(data.username);
+    const existingPhone = await userRepository.findByUsername(data.username);
 
-    if(existingUsername) {
-        throw new AppError(409, "Nomor telepon sudah terdaftar");
+    if (existingPhone) {
+        throw new AppError(409, "Nomor telepon sudah digunakan")
     }
 
-    const passwordHash = await bcrypt.hash(data.password, 12);
+    let rawPassword = '';
 
-    return userRepository.createParent(data, passwordHash);
+    if (data.phone) {
+        rawPassword = data.phone
+    } else {
+        rawPassword = 'password123';
+    }
+
+    const hashedPassword = await bcrypt.hash(rawPassword, 10);
+
+    return await userRepository.createParent(data, hashedPassword);
 };
 
 const normalizePhone = (phone?: string): string => {
@@ -114,11 +102,12 @@ export const importStudents = async (rows: ImportStudentRow[]) => {
     const preparedRows = await Promise.all(
         rows.map(async (row) => {
             const phone = normalizePhone(row.parentPhone);
-            const password = formatBirthDatePassword(row.birthDate);
+            const studentPassword = formatBirthDatePassword(row.birthDate);
+            const parentPassword = "Sekolah@123";
 
             const [studentPasswordHash, parentPasswordHash] = await Promise.all([
-                bcrypt.hash(password, 12),
-                bcrypt.hash(password, 12),
+                bcrypt.hash(studentPassword, 12),
+                bcrypt.hash(parentPassword, 12),
             ]);
 
             return {
@@ -132,41 +121,43 @@ export const importStudents = async (rows: ImportStudentRow[]) => {
 
     return prisma.$transaction(async (tx) => {
         const parentCache = new Map<string, string>();
-        const createdParentNames = new Set<string>();
-        const reusedParentNames = new Set<string>();
+        const createdParentPhones = new Set<string>();
+        const reusedParentPhones = new Set<string>();
 
         let studentCount = 0;
 
         for (const row of preparedRows) {
             const student = await userRepository.upsertStudentFromImport(tx, row, row.studentPasswordHash);
 
-            const parentNameKey = row.parentName.trim();
-            let parentId = parentCache.get(parentNameKey);
+            const parentPhone = row.phone;
+
+            let parentId = parentCache.get(parentPhone);
 
             if (!parentId) {
-                const existingParents = await userRepository.findParentsByName(tx, parentNameKey);
+                const existingParent = await tx.user.findUnique({
+                    where: {
+                        username: parentPhone,
+                    },
+                    include: {
+                        parent: true,
+                    },
+                });
 
-                if (existingParents.length > 1) {
-                    throw new AppError(409, `Terdapat lebih dari satu akun orang tua dengan nama ${row.parentName}`);
-                }
-
-                if (existingParents.length === 1) {
-                    const existingParent = existingParents[0];
-
-                    if (existingParent.user.role !== UserRole.PARENT) {
-                        throw new AppError(409, "Akun dengan nama tersebut bukan akun orang tua");
+                if (existingParent) {
+                    if (existingParent.role !== UserRole.PARENT || !existingParent.parent) {
+                        throw new AppError(409, `Nomor telepon ${parentPhone} sudah digunakan akun lain`,);
                     }
 
-                    parentId = existingParent.id;
-                    reusedParentNames.add(parentNameKey);
+                    parentId = existingParent.parent.id;
+                    reusedParentPhones.add(parentPhone);
                 } else {
-                    const parent = await userRepository.upsertParentFromImport(tx, row, row.parentPasswordHash, row.phone);
+                    const parent = await userRepository.upsertParentFromImport(tx, row, row.parentPasswordHash, parentPhone,);
 
                     parentId = parent.parent!.id;
-                    createdParentNames.add(parentNameKey);
+                    createdParentPhones.add(parentPhone);
                 }
 
-                parentCache.set(parentNameKey, parentId);
+                parentCache.set(parentPhone, parentId);
             }
 
             await tx.parentStudent.upsert({
@@ -193,8 +184,8 @@ export const importStudents = async (rows: ImportStudentRow[]) => {
 
         return {
             studentCount,
-            parentCreatedCount: createdParentNames.size,
-            parentReusedCount: reusedParentNames.size,
+            parentCreatedCount: createdParentPhones.size,
+            parentReusedCount: reusedParentPhones.size,
         };
     }, {
         maxWait: 5000,
@@ -202,9 +193,152 @@ export const importStudents = async (rows: ImportStudentRow[]) => {
     });
 };
 
-export const findAll = async (filters: { role?: UserRole; search?: string }) => {
-    return userRepository.findAll(filters);
-};
+export const findTeachers = async (query: UserQueryInput) => {
+    const { search, isActive, page, limit } = query;
+
+    const skip = (page - 1) * limit;
+
+    const where = {
+        ...search && {
+            OR: [
+                {
+                    username: {
+                        contains: search,
+                        mode: "insensitive" as const}
+                },
+                {
+                    name: {
+                        contains: search,
+                        mode: "insensitive" as const}
+                },
+                {
+                    email: {
+                        contains: search,
+                        mode: "insensitive" as const}
+                }
+            ]
+        },
+        ...isActive !== undefined && { isActive },
+        role: {
+            in: [UserRole.TEACHER, UserRole.PRINCIPAL]
+        }
+    }
+
+    const [teachers, total] = await Promise.all([
+        userRepository.findTeachers(skip, limit, where),
+        userRepository.count(where)
+    ])
+
+    return {
+        data: teachers,
+        meta: {
+            total,
+            page,
+            limit,
+            totalPages: Math.ceil(total / limit)
+        }
+    }
+}
+
+export const findStudents = async (query: UserQueryInput) => {
+    const { search, isActive, page, limit } = query;
+
+    const skip = (page - 1) * limit;
+
+    const where = {
+        ...search && {
+            OR: [
+                {
+                    username: {
+                        contains: search,
+                        mode: "insensitive" as const}
+                },
+                {
+                    name: {
+                        contains: search,
+                        mode: "insensitive" as const}
+                },
+                {
+                    email: {
+                        contains: search,
+                        mode: "insensitive" as const}
+                }
+            ]
+        },
+        ...isActive !== undefined && { isActive },
+        role: UserRole.STUDENT
+    }
+
+    const [students, total] = await Promise.all([
+        userRepository.findStudents(skip, limit, where),
+        userRepository.count(where)
+    ])
+
+    return {
+        data: students,
+        meta: {
+            total,
+            page,
+            limit,
+            totalPages: Math.ceil(total / limit),
+        },
+    }
+} 
+
+export const findParents = async (query: UserQueryInput) => {
+    const { search, isActive, page, limit } = query;
+
+    const skip = (page - 1) * limit;
+
+    const where = {
+        ...search && {
+            OR: [
+                {
+                    username: {
+                        contains: search,
+                        mode: "insensitive" as const}
+                },
+                {
+                    name: {
+                        contains: search,
+                        mode: "insensitive" as const}
+                },
+                {
+                    email: {
+                        contains: search,
+                        mode: "insensitive" as const}
+                }
+            ]
+        },
+        ...isActive !== undefined && { isActive },
+        role: UserRole.PARENT
+    }
+
+    const [parents, total] = await Promise.all([
+        userRepository.findParents(skip, limit, where),
+        userRepository.count(where)
+    ])
+
+    return {
+        data: parents,
+        meta: {
+            total,
+            page,
+            limit,
+            totalPages: Math.ceil(total / limit),
+        },
+    }
+} 
+
+export const findTeachersForDropwodn = async (query?: UserDropdownQueryInput) => {
+
+    return await userRepository.findTeachersForDropdown(query?.search)
+}
+
+export const findStudentsForDropdown = async (query?: UserDropdownQueryInput) => {
+
+    return userRepository.findStudentsForDropdown(query?.search)
+}
 
 export const findById = async (id: string) => {
     const user = await userRepository.findById(id);
@@ -216,7 +350,61 @@ export const findById = async (id: string) => {
     return user;
 };
 
-export const update = async (id: string, data: UpdateUserInput) => {
+export const updateTeacher = async (id: string, data: UpdateTeacherInput) => {
+    const teacher = await userRepository.findById(id);
+
+    if(!teacher) {
+        throw new AppError(404, "Guru tidak ditemukan")
+    }
+
+    if(data.username && data.username !== teacher.username) {
+        const existingUsername = await userRepository.findByUsername(data.username)
+
+        if (!existingUsername) {
+            throw new AppError(409, "NIP sudah digunakan")
+        }
+    }
+
+    return userRepository.updateTeacher(id, data)
+}
+
+export const updateStudent = async (id: string, data: UpdateStudentInput) => {
+    const student = await userRepository.findById(id);
+
+    if(!student) {
+        throw new AppError(404, "Siswa tidak ditemukan")
+    }
+
+    if(data.username && data.username !== student.username) {
+        const existingUsername = await userRepository.findByUsername(data.username)
+
+        if (!existingUsername) {
+            throw new AppError(409, "NISN sudah digunakan")
+        }
+    }
+
+    return userRepository.updateStudent(id, data)
+}
+
+export const updateParent = async (id: string, data: UpdateParentInput) => {
+    const parent = await userRepository.findById(id);
+
+    if(!parent) {
+        throw new AppError(404, "Orang tua tidak ditemukan")
+    }
+
+    if(data.username && data.username !== parent.username) {
+        const existingPhone = await userRepository.findByUsername(data.username)
+
+        if (!existingPhone) {
+            throw new AppError(409, "Nomor telepon sudah digunakan")
+        }
+    }
+
+    return userRepository.updateParent(id, data)
+}
+
+export const changeEmail = async (id: string, data: UpdateEmailInput) => {
     const user = await userRepository.findById(id);
 
     if (!user) {
@@ -231,7 +419,7 @@ export const update = async (id: string, data: UpdateUserInput) => {
         }
     }
 
-    return userRepository.update(id, data);
+    return userRepository.changeEmail(id, data);
 };
 
 export const updateStatus = async (actor: string, id: string, isActive: boolean) => {
@@ -248,7 +436,7 @@ export const updateStatus = async (actor: string, id: string, isActive: boolean)
     return userRepository.updateStatus(id, isActive);
 };
 
-export const resetUserPassword = async (actor: string, id: string) => {
+export const resetUserPassword = async (id: string) => {
     const user = await userRepository.findById(id);
 
     if (!user) {
@@ -323,21 +511,21 @@ export const updateParentProfile = async (userId: string, data: UpdateParentProf
         throw new AppError(404, "Pengguna tidak ditemukan");
     }
 
-    if (user.role !== UserRole.PARENT || !user.parent) {
+    if (user.role !== UserRole.PARENT) {
         throw new AppError(400, "Pengguna bukan orang tua");
     }
 
     return userRepository.updateParentProfile(userId, data);
 };
 
-export const createParentStudent = async (parentId: string, studentId: string, data: CreateParentStudentInput) => {
-    const parentUser = await userRepository.findById(parentId);
+export const createParentStudent = async (data: CreateParentStudentInput) => {
+    const parentUser = await userRepository.findParent(data.parentId);
 
     if (!parentUser || parentUser.role !== UserRole.PARENT || !parentUser.parent) {
         throw new AppError(404, "Data orang tua tidak ditemukan");
     }
 
-    const studentUser = await userRepository.findById(studentId);
+    const studentUser = await userRepository.findStudent(data.studentId);
 
     if (!studentUser || studentUser.role !== UserRole.STUDENT || !studentUser.student) {
         throw new AppError(404, "Data siswa tidak ditemukan");
@@ -353,18 +541,28 @@ export const createParentStudent = async (parentId: string, studentId: string, d
         throw new AppError(409, "Hubungan orang tua dan siswa sudah terdaftar");
     }
 
-    return userRepository.createParentStudent(parentUser.parent.id, studentUser.student.id, data);
+    return userRepository.createParentStudent(data);
 };
 
 export const findChildrenByParentId = async (parentId: string) => {
     const parentUser = await userRepository.findById(parentId);
 
-    if (!parentUser || parentUser.role !== UserRole.PARENT || !parentUser.parent) {
+    if (!parentUser || !parentUser.parent) {
         throw new AppError(404, "Data orang tua tidak ditemukan");
     }
 
     return userRepository.findChildrenByParentId(parentUser.parent.id);
 };
+
+export const findParentStudentById = async (id: string) => {
+    const parentUser = await userRepository.findParentStudentById(id)
+
+    if (!parentUser) {
+        throw new AppError(404, "Orang tua/wali siswa tidak ditemukan")
+    }
+
+    return userRepository.findParentStudentById(id)
+} 
 
 export const findGuardiansByStudentId = async (studentId: string) => {
     const studentUser = await userRepository.findById(studentId);
@@ -376,14 +574,14 @@ export const findGuardiansByStudentId = async (studentId: string) => {
     return userRepository.findGuardiansByStudentId(studentUser.student.id);
 };
 
-export const updateParentStudent = async (parentId: string, studentId: string, data: UpdateParentStudentInput) => {
-    const parentUser = await userRepository.findById(parentId);
+export const updateParentStudent = async (data: UpdateParentStudentInput) => {
+    const parentUser = await userRepository.findParent(data.parentId ?? "");
 
     if (!parentUser || parentUser.role !== UserRole.PARENT || !parentUser.parent) {
         throw new AppError(404, "Data orang tua tidak ditemukan");
     }
 
-    const studentUser = await userRepository.findById(studentId);
+    const studentUser = await userRepository.findStudent(data.studentId ?? "");
 
     if (!studentUser || studentUser.role !== UserRole.STUDENT || !studentUser.student) {
         throw new AppError(404, "Data siswa tidak ditemukan");
@@ -395,27 +593,15 @@ export const updateParentStudent = async (parentId: string, studentId: string, d
         throw new AppError(404, "Hubungan orang tua dan siswa tidak ditemukan");
     }
 
-    return userRepository.updateParentStudent(parentUser.parent.id, studentUser.student.id, data);
+    return userRepository.updateParentStudent(data);
 };
 
-export const deleteParentStudent = async (parentId: string, studentId: string) => {
-    const parentUser = await userRepository.findById(parentId);
+export const deleteParentStudent = async (id: string) => {
+    const parentStudent = await userRepository.findParentStudentById(id);
 
-    if (!parentUser || parentUser.role !== UserRole.PARENT || !parentUser.parent) {
-        throw new AppError(404, "Data orang tua tidak ditemukan");
+    if(!parentStudent) {
+        throw new AppError(404, "Orang tua siswa tidak ditemukan")
     }
 
-    const studentUser = await userRepository.findById(studentId);
-
-    if (!studentUser || studentUser.role !== UserRole.STUDENT || !studentUser.student) {
-        throw new AppError(404, "Data siswa tidak ditemukan");
-    }
-
-    const existing = await userRepository.findParentStudent(parentUser.parent.id, studentUser.student.id);
-
-    if (!existing) {
-        throw new AppError(404, "Hubungan orang tua dan siswa tidak ditemukan");
-    }
-
-    return userRepository.deleteParentStudent(parentUser.parent.id, studentUser.student.id);
+    return userRepository.deleteParentStudent(id);
 };

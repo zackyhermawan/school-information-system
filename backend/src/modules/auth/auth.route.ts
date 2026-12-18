@@ -1,20 +1,15 @@
 import { Router } from "express";
 import * as authController from "./auth.controller";
-import { authenticate } from "../../middlewares/auth.middleware";
+import { authenticate, authorize } from "../../middlewares/auth.middleware";
+import { verifyOrigin } from "../../middlewares/verify-origin.middleware";
+import { UserRole } from "@prisma/client";
 
 const router = Router();
 
-router.post("/login", authController.login);
-router.post("/refresh", authController.refresh);
-router.post("/logout", authController.logout);
-router.post("/change-password", authenticate, authController.changePassword);
-
-router.get("/me", authenticate, (req, res) => {
-    return res.status(200).json({
-        success: true,
-        message: "Authenticated user",
-        data: req.user,
-    });
-});
+router.post("/login", verifyOrigin, authController.login);
+router.post("/refresh", verifyOrigin, authController.refresh);
+router.post("/logout", verifyOrigin, authController.logout);
+router.post("/change-password", authenticate, authorize(UserRole.TEACHER, UserRole.STUDENT, UserRole.PARENT), authController.changePassword);
+router.get("/me", authenticate, authController.currentUser);
 
 export default router;

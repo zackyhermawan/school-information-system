@@ -1,26 +1,31 @@
 import { Prisma } from "@prisma/client"
 import { prisma } from "../../lib/prisma"
+import { CreateEnrollmentInput } from "./enrollment.validation";
 
-export const findAll = (skip: number, take: number, where: Prisma.StudentEnrollmentWhereInput) => {
+export const findAll = (classGroupId?: string) => {
     return prisma.studentEnrollment.findMany({
-        skip,
-        where,
-        take,
+        where: { classGroupId },
         include: {
             student: {
-                include: {
+                select: {
+                    id: true,
                     user: {
                         select: {
                             id: true,
                             name: true,
+                            username: true,
+                            isActive: true
                         }
                     }
                 }
-            },
-            classGroup: true,
+            }
         },
         orderBy: {
-            enrolledAt: "desc",
+            student: {
+                user: {
+                    username: "asc",
+                }
+            }
         }
     })
 }
@@ -31,44 +36,60 @@ export const count = (where: Prisma.StudentEnrollmentWhereInput) => {
     });
 };
 
-export const findUnsignedStudents = async (academicYearId: string) => {
-    const enrolledStudents = await prisma.studentEnrollment.findMany({
-        where: {
-            classGroup: {
-                academicYearId: academicYearId,
+export const findUnsignedStudents = async (academicYearId: string, search?: string) => {
+  return prisma.student.findMany({
+    where: {
+        user: {
+            is: {
+                isActive: true,
             },
         },
-        select: {
-            studentId: true,
-        },
-    });
-
-    const enrolledIds = enrolledStudents.map((e) => e.studentId);
-
-    return prisma.student.findMany({
-        where: {
-            id: {
-                notIn: enrolledIds.length > 0 ? enrolledIds : undefined,
-            },
-        },
-        select: {
-            id: true,
-            birthDate: true,
-            address: true,
-            user: { 
-                select: {
-                    name: true,
-                    username: true,
-                    email: true,
+        enrollments: {
+            none: {
+                classGroup: {
+                    academicYearId,
                 },
             },
         },
-        orderBy: {
+        ...(search && {
             user: {
-                name: "asc",
+                is: {
+                    isActive: true,
+                    OR: [
+                        {
+                            name: {
+                            contains: search,
+                            mode: 'insensitive',
+                            },
+                        },
+                        {
+                            username: {
+                            contains: search,
+                            mode: 'insensitive',
+                            },
+                        },
+                    ],
+                },
             },
+        }),
+    },
+    select: {
+      id: true,
+      user: {
+        select: {
+          id: true,
+          name: true,
+          username: true,
+          isActive: true
         },
-    });
+      },
+    },
+    orderBy: {
+      user: {
+        name: 'asc',
+      },
+    },
+  })
 }
             
 export const findById = (id: string) => {
@@ -106,10 +127,7 @@ export const findStudentAndAcademicYear = (studentId: string, academicYearId: st
     })
 }
 
-export const create = (data: {
-    studentId: string,
-    classGroupId: string,
-}) => {
+export const create = (data: CreateEnrollmentInput) => {
     return prisma.studentEnrollment.create({
         data,
         include: {
@@ -129,7 +147,7 @@ export const createMany = (studentIds: string[], classGroupId: string) => {
     })
 }
 
-export const updateClass = (id: string, newClassGroupId: string) => {
+export const transferClass = (id: string, newClassGroupId: string) => {
     return prisma.studentEnrollment.update({
         where: { id },
         data: {

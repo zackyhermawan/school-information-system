@@ -42,6 +42,35 @@ enum RoomType {
   OTHER
 }
 
+enum DayOfWeek {
+  SUNDAY
+  MONDAY
+  TUESDAY
+  WEDNESDAY
+  THURSDAY
+  FRIDAY
+  SATURDAY
+}
+
+enum AttendanceStatus {
+  PRESENT
+  SICK
+  PERMITTED
+  ALPHA
+  LATE
+}
+
+enum AssignmentStatus {
+  DRAFT
+  PUBLISHED
+  CLOSED
+}
+
+enum SubmissionStatus {
+  SUBMITTED
+  REVIEWED
+}
+
 model User {
   id           String   @id @default(uuid()) @db.Uuid
   name         String
@@ -81,6 +110,7 @@ model Student {
 model Teacher {
   id             String   @id @default(uuid()) @db.Uuid
   userId         String   @unique @db.Uuid
+  birthDate      DateTime?
   academicDegree String?
   phone          String?
   address        String?
@@ -89,6 +119,7 @@ model Teacher {
 
   homeroomClasses     ClassGroup[]  @relation("HomeroomTeacher")
   teachingAssignments TeachingAssignment[]
+  attendanceSessions AttendanceSession[]
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -128,6 +159,7 @@ model ParentStudent {
 model RefreshToken {
   id        String    @id @default(uuid()) @db.Uuid
   userId    String    @db.Uuid
+  familyId String? @db.Uuid
   tokenHash String    @unique
   expiresAt DateTime
   revokedAt DateTime?
@@ -136,6 +168,7 @@ model RefreshToken {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([familyId])
   @@map("refresh_tokens")
 }
 
@@ -166,7 +199,6 @@ model Semester {
   updatedAt      DateTime     @updatedAt
 
   academicYear       AcademicYear         @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
-  teachingAssignments TeachingAssignment[]
 
   @@unique([academicYearId, type])
   @@index([academicYearId])
@@ -204,6 +236,9 @@ model StudentEnrollment {
   student    Student    @relation(fields: [studentId], references: [id], onDelete: Restrict)
   classGroup ClassGroup @relation(fields: [classGroupId], references: [id], onDelete: Restrict)
 
+  attendanceRecords AttendanceRecord[]
+  assignmentSubmissions AssignmentSubmission[]
+
   @@unique([studentId, classGroupId])
   @@index([classGroupId])
   @@index([studentId])
@@ -217,6 +252,9 @@ model Room {
   type      RoomType @default(CLASSROOM)
   capacity  Int?
   isActive  Boolean  @default(true)
+
+  schedules   Schedule[]
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -242,18 +280,158 @@ model TeachingAssignment {
   teacherId    String   @db.Uuid
   subjectId    String   @db.Uuid
   classGroupId String   @db.Uuid
-  semesterId   String   @db.Uuid
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
   teacher    Teacher    @relation(fields: [teacherId], references: [id], onDelete: Restrict)
   subject    Subject    @relation(fields: [subjectId], references: [id], onDelete: Restrict)
   classGroup ClassGroup @relation(fields: [classGroupId], references: [id], onDelete: Restrict)
-  semester   Semester   @relation(fields: [semesterId], references: [id], onDelete: Restrict)
 
-  @@unique([classGroupId, semesterId, subjectId])
+  assignments Assignment[]
+  attendanceSessions AttendanceSession[]
+
+  schedules   Schedule[]
+
+  @@unique([classGroupId, subjectId])
   @@index([teacherId])
   @@index([subjectId])
-  @@index([semesterId])
   @@map("teaching_assignments")
+}
+
+model TimeSlot {
+  id          String      @id @default(uuid()) @db.Uuid
+  name        String      
+  startTime   String      
+  endTime     String     
+  isBreak     Boolean     @default(false)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  schedules   Schedule[]
+
+  @@map("time_slots")
+}
+
+model Schedule {
+  id          String      @id @default(uuid()) @db.Uuid
+  dayOfWeek   DayOfWeek    
+  timeSlotId  String      @db.Uuid
+  teachingAssignmentId  String  @db.Uuid
+  roomId      String      @db.Uuid
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  timeSlot   TimeSlot    @relation(fields: [timeSlotId], references: [id], onDelete: Restrict)
+  teachingAssignment   TeachingAssignment    @relation(fields: [teachingAssignmentId], references: [id], onDelete: Restrict)
+  room        Room        @relation(fields: [roomId], references: [id], onDelete: Restrict)
+
+  @@map("schedules")
+}
+
+model AttendanceSession {
+  id                   String   @id @default(uuid()) @db.Uuid
+  teachingAssignmentId String   @db.Uuid
+  date                 DateTime @db.Date
+  recordedByTeacherId  String   @db.Uuid
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  teachingAssignment TeachingAssignment @relation(fields: [teachingAssignmentId], references: [id], onDelete: Restrict)
+  recordedByTeacher Teacher @relation(fields: [recordedByTeacherId], references: [id], onDelete: Restrict)
+
+  records AttendanceRecord[]
+
+  @@unique([teachingAssignmentId, date])
+  @@index([date])
+  @@index([recordedByTeacherId])
+  @@map("attendance_sessions")
+}
+
+model AttendanceRecord {
+  id                  String           @id @default(uuid()) @db.Uuid
+  attendanceSessionId String           @db.Uuid
+  studentEnrollmentId String           @db.Uuid
+  status              AttendanceStatus
+  notes               String?
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+
+  attendanceSession AttendanceSession @relation(fields: [attendanceSessionId], references: [id], onDelete: Restrict)
+  studentEnrollment StudentEnrollment @relation(fields: [studentEnrollmentId], references: [id], onDelete: Restrict)
+
+  @@unique([attendanceSessionId, studentEnrollmentId])
+  @@index([studentEnrollmentId])
+  @@map("attendance_records")
+}
+
+model Assignment {
+  id                   String           @id @default(uuid()) @db.Uuid
+  teachingAssignmentId String           @db.Uuid
+  title                String
+  description          String?
+  deadline             DateTime
+  status               AssignmentStatus @default(DRAFT)
+  allowedFileTypes     String[]
+  maxFileSize          Int
+  maxFiles             Int
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+
+  teachingAssignment TeachingAssignment @relation(fields: [teachingAssignmentId], references: [id], onDelete: Restrict)
+  attachments        AssignmentAttachment[]
+  submissions        AssignmentSubmission[]
+
+  @@index([teachingAssignmentId])
+  @@index([status, deadline])
+  @@map("assignments")
+}
+
+model AssignmentAttachment {
+  id           String   @id @default(uuid()) @db.Uuid
+  assignmentId String   @db.Uuid
+  fileName     String
+  fileUrl      String
+  mimeType     String
+  fileSize     Int
+  createdAt    DateTime @default(now())
+
+  assignment Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+
+  @@index([assignmentId])
+  @@map("assignment_attachments")
+}
+
+model AssignmentSubmission {
+  id                  String           @id @default(uuid()) @db.Uuid
+  assignmentId        String           @db.Uuid
+  studentEnrollmentId String           @db.Uuid
+  status              SubmissionStatus @default(SUBMITTED)
+  submittedAt         DateTime         @default(now())
+  reviewedAt          DateTime?
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+
+  assignment        Assignment        @relation(fields: [assignmentId], references: [id], onDelete: Restrict)
+  studentEnrollment StudentEnrollment @relation(fields: [studentEnrollmentId], references: [id], onDelete: Restrict)
+  attachments       SubmissionAttachment[]
+
+  @@unique([assignmentId, studentEnrollmentId])
+  @@index([studentEnrollmentId])
+  @@index([assignmentId, status])
+  @@map("assignment_submissions")
+}
+
+model SubmissionAttachment {
+  id           String   @id @default(uuid()) @db.Uuid
+  submissionId String   @db.Uuid
+  fileName     String
+  fileUrl      String
+  mimeType     String
+  fileSize     Int
+  createdAt    DateTime @default(now())
+
+  submission AssignmentSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+
+  @@index([submissionId])
+  @@map("submission_attachments")
 }

@@ -24,14 +24,6 @@ export const errorMiddleware: ErrorRequestHandler = (error, _req, res, _next) =>
         return;
     }
 
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-        res.status(409).json({
-            success: false,
-            message: "Email sudah terdaftar"
-        });
-        return;
-    }
-
     console.error(error);
 
     res.status(500).json({

@@ -1,11 +1,10 @@
 import * as subjectRepository from "./subject.repository";
 import { CreateSubjectInput, UpdateSubjectInput, SubjectQueryInput } from "./subject.validation";
 import { AppError } from "../../utils/app-error";
+import * as academicYearRepository from "../academic-year/academic-year.repository";
 
 export const findAll = async (query: SubjectQueryInput) => {
-    const { search, isActive, page, limit } = query;
-
-    const skip = (page - 1) * limit;
+    const { search, isActive } = query;
 
     const where = {
         ...(search && {
@@ -17,20 +16,7 @@ export const findAll = async (query: SubjectQueryInput) => {
         ...(isActive !== undefined && { isActive }),
     };
 
-    const [subjects, total] = await Promise.all([
-        subjectRepository.findMany(skip, limit, where),
-        subjectRepository.count(where),
-    ]);
-
-    return {
-        data: subjects,
-        meta: {
-            total,
-            page,
-            limit,
-            totalPages: Math.ceil(total / limit),
-        },
-    };
+    return subjectRepository.findMany(where)
 };
 
 export const getById = async (id: string) => {
@@ -78,7 +64,17 @@ export const updateStatus = async (id: string) => {
         throw new AppError(404, "Mata pelajaran tidak ditemukan");
     }
 
-    return subjectRepository.update(id, {
-        isActive: !subject.isActive,
-    });
+    return subjectRepository.updateStatus(id)
+};
+
+export const findMySubjects = async (userId: string, academicYearId?: string) => {
+  if (academicYearId) {
+    const academicYear = await academicYearRepository.findById(academicYearId);
+
+    if (!academicYear) {
+      throw new AppError(404, 'Tahun ajaran tidak ditemukan');
+    }
+  }
+
+  return subjectRepository.findMySubjects(userId, academicYearId);
 };

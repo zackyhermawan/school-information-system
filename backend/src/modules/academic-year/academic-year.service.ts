@@ -1,6 +1,6 @@
 import { AppError } from "../../utils/app-error";
 import * as academicYearRepository from "./academic-year.repository";
-import { CreateAcademicYearInput, UpdateAcademicYearInput } from "./academic-year.validation";
+import { AcademicYearQueryInput, CreateAcademicYearInput, UpdateAcademicYearInput } from "./academic-year.validation";
 
 export const create = async (data: CreateAcademicYearInput) => {
     const existing = await academicYearRepository.findByName(data.name);
@@ -19,8 +19,14 @@ export const create = async (data: CreateAcademicYearInput) => {
     return academicYearRepository.create(data);
 };
 
-export const findAll = async () => {
-    return academicYearRepository.findAll();
+export const findAll = async (query: AcademicYearQueryInput) => {
+    const { isActive } = query
+
+    const where = {
+        ...(isActive !== undefined && { isActive }),
+    }
+
+    return academicYearRepository.findAll(where);
 };
 
 export const findById = async (id: string) => {
@@ -32,6 +38,17 @@ export const findById = async (id: string) => {
 
     return academicYear;
 };
+
+export const findActiveAcademicYear = async () => {
+    const academicYear = await academicYearRepository.findActiveAcademicYear();
+
+    if (!academicYear) {
+        throw new AppError(404, "Tahun ajaran aktif tidak ditemukan");
+    }
+
+    return academicYear;
+};
+
 
 export const update = async (id: string, data: UpdateAcademicYearInput) => {
     const academicYear = await academicYearRepository.findById(id);

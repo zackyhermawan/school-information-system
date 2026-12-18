@@ -1,6 +1,6 @@
 import { RequestHandler } from "express";
 import * as subjectService from "./subject.service";
-import { createSubjectSchema, idParamsSchema, subjectQuerySchema, updateSubjectSchema } from "./subject.validation";
+import { createSubjectSchema, idParamsSchema, subjectQuerySchema, teacherSubjectsQuerySchema, updateSubjectSchema } from "./subject.validation";
 
 export const getSubjects: RequestHandler = async (req, res, next) => {
     try {
@@ -10,7 +10,7 @@ export const getSubjects: RequestHandler = async (req, res, next) => {
         res.status(200).json({
             success: true,
             message: "Berhasil mengambil data mata pelajaran",
-            ...result,
+            data: result,
         });
     } catch (error) {
         next(error);
@@ -76,4 +76,21 @@ export const updateSubjectStatus: RequestHandler = async (req, res, next) => {
     } catch (error) {
         next(error);
     }
+};
+
+export const getMySubjects: RequestHandler = async (req, res, next) => {
+  try {
+    const userId = req.user?.userId as string
+    const { academicYearId } = teacherSubjectsQuerySchema.parse(req.query);
+
+    const result = await subjectService.findMySubjects(userId, academicYearId);
+
+    res.status(200).json({
+      success: true,
+      message: 'Daftar mata pelajaran berhasil diambil',
+      data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
 };

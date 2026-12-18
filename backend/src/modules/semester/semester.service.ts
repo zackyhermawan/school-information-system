@@ -13,14 +13,14 @@ const validateSemesterDates = (startDate: Date, endDate: Date, academicYearStart
     }
 };
 
-export const create = async (academicYearId: string, data: CreateSemesterInput) => {
-    const academicYear = await academicYearRepository.findById(academicYearId);
+export const create = async (data: CreateSemesterInput) => {
+    const academicYear = await academicYearRepository.findById(data.academicYearId);
 
     if (!academicYear) {
         throw new AppError(404, "Tahun ajaran tidak ditemukan");
     }
 
-    const existing = await semesterRepository.findByType(academicYearId, data.type);
+    const existing = await semesterRepository.findByType(data.academicYearId, data.type);
 
     if (existing) {
         throw new AppError(409, "Jenis semester tersebut sudah terdaftar pada tahun ajaran ini");
@@ -28,7 +28,7 @@ export const create = async (academicYearId: string, data: CreateSemesterInput) 
 
     validateSemesterDates(data.startDate, data.endDate, academicYear.startDate, academicYear.endDate);
 
-    return semesterRepository.create(academicYearId, data);
+    return semesterRepository.create(data);
 };
 
 export const findAll = async (academicYearId: string) => {
@@ -39,6 +39,16 @@ export const findAll = async (academicYearId: string) => {
     }
 
     return semesterRepository.findAll(academicYearId);
+};
+
+export const findById = async (id: string) => {
+    const semester = await semesterRepository.findById(id);
+
+    if (!semester) {
+        throw new AppError(404, "Semester tidak ditemukan");
+    }
+    
+    return semester
 };
 
 export const update = async (id: string, data: UpdateSemesterInput) => {

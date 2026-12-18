@@ -4,66 +4,18 @@ import * as classGroupRepository from "../class-group/class-group.repository";
 import * as academicRepository from "../academic-year/academic-year.repository";
 import { AppError } from "../../utils/app-error";
 
-export const findAll = async (query: EnrollmentQueryInput) => {
-    const { classGroupId, academicYearId, search, page, limit } = query;
+export const findAll = async (classGroupId: string) => {
+    const classGroup = await classGroupRepository.findById(classGroupId)
 
-    const skip = (page - 1) * limit;
-
-    const where: any = {
-        ...(classGroupId && { classGroupId }),
-        ...(academicYearId && { classGroup: { academicYearId } }),
-        ...(search && {
-            OR: [
-                { 
-                    student: { 
-                        name: { 
-                            contains: search, 
-                            mode: "insensitive" as const 
-                        } 
-                    } 
-                },
-                {
-                    student: { 
-                        nis: {
-                            contains: search, 
-                            mode: "insensitive" as const 
-                        } 
-                    } 
-                }
-            ],
-        }),
-        ...classGroupId && { classGroupId },
-        ...academicYearId && { 
-            classGroup: { 
-                academicYearId 
-            } 
-        },
-    };
-
-    const [enrollments, total] = await Promise.all([
-        enrollmentRepository.findAll(skip, limit, where),
-        enrollmentRepository.count(where)
-    ]);
-
-    return {
-        data: enrollments,
-        meta: {
-            total,
-            page,
-            limit,
-            totalPages: Math.ceil(total / limit),
-        },
-    };
-};
-
-export const findUnsignedStudents = async (academicYearId: string) => {
-    const academicYear = await academicRepository.findById(academicYearId);
-
-    if (!academicYear) {
-        throw new Error("Tahun ajaran tidak ditemukan");
+    if(!classGroup) {
+        throw new AppError(404, "Kelas tidak ditemukan")
     }
 
-    return await enrollmentRepository.findUnsignedStudents(academicYearId);
+    return enrollmentRepository.findAll(classGroupId)
+};
+
+export const findUnsignedStudents = async (academicYearId: string, search?: string) => {
+    return enrollmentRepository.findUnsignedStudents(academicYearId, search)
 }
 
 export const findById = async (id: string) => {
@@ -131,7 +83,7 @@ export const transferEnrollment = async (id: string, newClassGroupId: string) =>
         throw new AppError(404, "Kelas tujuan tidak ditemukan");
     }
 
-    return enrollmentRepository.updateClass(id, newClassGroupId);
+    return enrollmentRepository.transferClass(id, newClassGroupId);
 }
 
 export const remove = async (id: string) => {
